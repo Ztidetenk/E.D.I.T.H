@@ -7,15 +7,15 @@ const CONFIRM_DELAY_MS = 600;
 
 interface Props {
   gate: GateController;
-  /** Whether the microphone is on, so the hint is only shown when it is true. */
-  listening: boolean;
+  /** The key to hold for a spoken answer, or null when voice cannot be used. */
+  talkKey: string | null;
 }
 
-export function ConfirmationGate({ gate, listening }: Props) {
+export function ConfirmationGate({ gate, talkKey }: Props) {
   const { current, waitingCount, answer } = gate;
   // The key gives each confirmation its own countdown and click guard.
   return current ? (
-    <GateDialog key={current.id} confirmation={current} waitingCount={waitingCount} answer={answer} listening={listening} />
+    <GateDialog key={current.id} confirmation={current} waitingCount={waitingCount} answer={answer} talkKey={talkKey} />
   ) : null;
 }
 
@@ -23,10 +23,10 @@ interface DialogProps {
   confirmation: NonNullable<GateController['current']>;
   waitingCount: number;
   answer: GateController['answer'];
-  listening: boolean;
+  talkKey: string | null;
 }
 
-function GateDialog({ confirmation, waitingCount, answer, listening }: DialogProps) {
+function GateDialog({ confirmation, waitingCount, answer, talkKey }: DialogProps) {
   const { id, action, kind, reasons, source, expiresAt } = confirmation;
   const [ready, setReady] = useState(false);
   const [now, setNow] = useState(Date.now);
@@ -77,7 +77,7 @@ function GateDialog({ confirmation, waitingCount, answer, listening }: DialogPro
           </button>
         </div>
         <footer className="gate__footer">
-          <span>{listening && 'Say “Confirm” or “Abort”'}</span>
+          <span>{talkKey && `Hold ${talkKey} and say “Confirm” or “Abort”`}</span>
           <span>
             {waitingCount > 1 && `${waitingCount - 1} more waiting · `}Aborts in {clock}
           </span>

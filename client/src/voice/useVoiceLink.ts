@@ -2,12 +2,18 @@ import { useEffect, useState } from "react";
 import { standDown } from "../drones";
 import { gateVoiceLink } from "../gate";
 import { onServerMessage, submitCommand } from "../lib/link";
-import { hudLine } from "../lib/speech";
+import { spokenLine } from "../lib/speech";
+import { runSpokenProtocol } from "../protocols";
 import { reticle, setCommand, setHud } from "../lib/store";
+import { isScan, scan } from "../vision";
+import { withoutName } from "./phrases";
+import { ReplyVoice } from "./replyVoice";
+import { isSpeaker } from "./speaker";
 import { onSpeakingChange, speak, stopSpeaking } from "./speech";
+import { TALK_KEY } from "./talkKey";
 import { useVoice } from "./useVoice";
 
-// The gate asks its question through E.D.I.T.H.'s voice, so the microphone is paused meanwhile.
+// The gate asks its question through E.D.I.T.H.'s voice, so holding the talk key stops it like any other speech.
 gateVoiceLink.speak = speak;
 
 function useSaved(key: string, fallback: boolean) {
@@ -29,6 +35,14 @@ export function useVoiceLink() {
   const [spoken, setSpoken] = useSaved("edith.voice.spoken", true);
   const voice = useVoice({
     onCommand: (text) => {
+      const phrase = withoutName(text);
+      if (runSpokenProtocol(phrase)) return;
+      if (isScan(phrase)) {
+        // Goes out at once: it only looks, and what it looks at changes.
+        const problem = scan();
+        if (problem) void speak(problem);
+        return;
+      }
       setCommand(text);
       // Stays in the bar when it cannot be sent yet.
       if (autoSend) submitCommand(text);
@@ -36,7 +50,11 @@ export function useVoiceLink() {
     onStandDown: standDown,
     onSentence: (text) => gateVoiceLink.onSentence(text),
   });
-  const { state, meter } = voice;
+  const { state, meter, support } = voice;
+
+  useEffect(() => {
+    gateVoiceLink.talkKey = support?.state === "ready" ? TALK_KEY : null;
+  }, [support]);
 
   useEffect(() => setHud({ listening: state !== "off" }), [state]);
 
@@ -64,11 +82,10 @@ export function useVoiceLink() {
 
   useEffect(() => {
     if (!spoken) return stopSpeaking();
+    const reply = new ReplyVoice();
     return onServerMessage((m) => {
-      // With two HUD windows open, only the one in view speaks.
-      if (m.type !== "brain.result" || document.hidden) return;
-      const { hud, text } = m as { hud?: string | null; text?: string };
-      void speak(hudLine(hud ?? text ?? ""));
+      const line = m.type === "protocol.finished" && typeof m.hud === "string" ? spokenLine({ hud: m.hud }) : reply.next(m);
+      if (line && isSpeaker()) void speak(line);
     });
   }, [spoken]);
 

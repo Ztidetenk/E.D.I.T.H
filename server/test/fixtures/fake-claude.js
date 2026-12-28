@@ -14,8 +14,16 @@ if (args[0] === "--version") {
   const loggedIn = scenario !== "logged-out";
   print({ loggedIn, authMethod: loggedIn ? "claude.ai" : "none", apiProvider: "firstParty" });
   process.exitCode = loggedIn ? 0 : 1;
+} else if (args.includes("--no-session-persistence")) {
+  // The model router asking Haiku for a tier.
+  const answer = process.env.FAKE_CLASSIFIER ?? "SEARCH";
+  if (answer === "hang") setInterval(() => {}, 1000);
+  else print({ type: "result", subtype: "success", is_error: false, result: answer });
 } else {
-  const prompt = readFileSync(0, "utf8");
+  const input = readFileSync(0, "utf8");
+  // A spare that was never used.
+  if (!input) process.exit();
+  const prompt = JSON.parse(input).message.content;
   if (process.env.FAKE_CLAUDE_LOG) {
     appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, prompt, env: process.env }) + "\n");
   }

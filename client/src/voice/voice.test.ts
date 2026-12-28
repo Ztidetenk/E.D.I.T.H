@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VoiceListener, type ListenerState } from "./listener";
 import { checkSupport, createLocalRecognition, type Recognition } from "./onDevice";
-import { afterWakeWord, isStandDown } from "./phrases";
-import { pickNatural, pickVoice, sentences } from "./speech";
+import { isStandDown, withoutName } from "./phrases";
+import { watchTalkKey } from "./talkKey";
+import { pickNatural, pickVoice, sentences, speechParts } from "./speech";
 
 class FakeRecognition extends EventTarget {
   static made: FakeRecognition[] = [];
@@ -84,17 +85,18 @@ describe("on-device only", () => {
 
 describe("phrases", () => {
   it.each([
-    ["EDITH, run the tests", "run the tests"],
-    ["hey Edith what changed", "what changed"],
-    ["Hey edit, open the log", "open the log"],
+    ["EDITH, scan this", "scan this"],
+    ["hey Edith initiate repo audit", "initiate repo audit"],
+    ["Hey edit, scan this", "scan this"],
     ["E.D.I.T.H. scan this", "scan this"],
-    ["Edith", ""],
-    ["please edit this file", null],
-    ["meredith called", null],
-  ])("wake word in %j", (said, expected) => expect(afterWakeWord(said)).toBe(expected));
+    ["scan this", "scan this"],
+    ["please edit this file", "please edit this file"],
+    ["who was Edith Piaf", "who was Edith Piaf"],
+  ])("the name is optional in %j", (said, expected) => expect(withoutName(said)).toBe(expected));
 
   it.each([
     ["EDITH, stand down all drones", true],
+    ["Stand down all drones", true],
     ["Turn off the drones!", true],
     ["Edith, turn off all of the drones now", true],
     ["Edith, don't stand down the drones", false],
@@ -115,7 +117,7 @@ describe("listener", () => {
     errors = [];
     l = new VoiceListener({
       create: () => createLocalRecognition("en-US", scope) as Recognition,
-      onCommand: (t) => commands.push(t),
+      onSaid: (t) => commands.push(t),
       onState: (s) => states.push(s),
       onError: (e) => errors.push(e),
     });
@@ -125,60 +127,41 @@ describe("listener", () => {
     vi.useRealTimers();
   });
 
-  it("acts only on sentences with the wake word", () => {
-    l.setWake(true);
-    latest().say("run the tests");
-    latest().say("Edith, run the tests");
-    expect(commands).toEqual(["run the tests"]);
+  it("opens no microphone until the key is held, and closes it afterwards", () => {
+    expect(FakeRecognition.made).toEqual([]);
+    l.press();
+    expect(latest().running).toBe(true);
+    l.release();
+    vi.advanceTimersByTime(60_000);
+    expect(FakeRecognition.made.map((r) => r.running)).toEqual([false]);
+    expect(states).toEqual(["talking", "off"]);
+    expect(commands).toEqual([""]);
   });
 
-  it("takes the next sentence after a bare wake word, for a short time", () => {
-    l.setWake(true);
-    latest().say("Edith");
-    latest().say("open the log");
-    latest().say("Edith");
-    vi.advanceTimersByTime(7000);
-    latest().say("too late");
-    expect(commands).toEqual(["open the log"]);
-  });
-
-  it("sends push to talk without a wake word, and drops what was said before the key", () => {
-    l.setWake(true);
-    const before = latest();
-    l.pressToTalk();
-    before.say("Edith, old words");
+  it("joins everything said during a hold, also words that were not final yet", () => {
+    l.press();
     latest().say("scan this repo");
     latest().say("and list the bugs", false);
-    l.releaseToTalk();
+    l.release();
     expect(commands).toEqual(["scan this repo and list the bugs"]);
-    expect(states.at(-1)).toBe("standby");
   });
 
-  it("ignores E.D.I.T.H.'s own speech and its echo, then listens again", () => {
-    l.setWake(true);
+  it("keeps an earlier hold out of the next one", () => {
+    l.press();
     const before = latest();
-    l.setSpeaking(true);
-    expect(before.running).toBe(false);
-    before.say("Edith, delete everything");
-    l.setSpeaking(false);
-    vi.advanceTimersByTime(300);
-    expect(latest()).toBe(before);
-    vi.advanceTimersByTime(300);
-    latest().say("Edith, status");
-    expect(commands).toEqual(["status"]);
+    before.stop = () => {}; // Still working on the last words.
+    before.say("old words");
+    l.release();
+    l.press();
+    before.say("more old words");
+    latest().say("new words");
+    l.release();
+    expect(commands).toEqual(["new words"]);
   });
 
-  it("push to talk works at once after cutting E.D.I.T.H. off", () => {
-    l.setSpeaking(true);
-    l.setSpeaking(false);
-    l.pressToTalk();
-    latest().say("stop that");
-    l.releaseToTalk();
-    expect(commands).toEqual(["stop that"]);
-  });
-
-  it("restarts when the browser ends a session, but stops on a network error", () => {
-    l.setWake(true);
+  it("listens on when the browser ends a session during a hold, but stops on a network error", () => {
+    l.press();
+    latest().say("first part");
     latest().stop();
     vi.advanceTimersByTime(1000);
     expect(FakeRecognition.made.length).toBe(2);
@@ -187,6 +170,40 @@ describe("listener", () => {
     expect(FakeRecognition.made.length).toBe(2);
     expect(errors[0]).toContain("speech server");
     expect(states.at(-1)).toBe("off");
+    expect(commands).toEqual([]);
+  });
+});
+
+describe("talk key", () => {
+  const key = (type: string, code: string, extra: object = {}) =>
+    Object.assign(new Event(type, { cancelable: true }), { code, key: code === "Space" ? " " : "Control", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, repeat: false, ...extra });
+  const setUp = () => {
+    const target = new EventTarget();
+    const log: string[] = [];
+    watchTalkKey(() => log.push("press"), () => log.push("release"), target);
+    const send = (e: Event) => (target.dispatchEvent(e), e.defaultPrevented);
+    return { log, send };
+  };
+
+  it("is held once however often it repeats, and types no spaces when Ctrl is let go first", () => {
+    const { log, send } = setUp();
+    expect(send(key("keydown", "Space", { ctrlKey: true }))).toBe(true);
+    expect(send(key("keydown", "Space", { ctrlKey: true, repeat: true }))).toBe(true);
+    send(key("keyup", "ControlLeft"));
+    expect(send(key("keydown", "Space", { repeat: true }))).toBe(true);
+    expect(send(key("keyup", "Space"))).toBe(true);
+    expect(log).toEqual(["press", "release"]);
+    expect(send(key("keydown", "Space"))).toBe(false);
+  });
+
+  it("leaves other keys alone, and lets go when the window loses focus", () => {
+    const { log, send } = setUp();
+    for (const e of [key("keydown", "Space"), key("keydown", "Space", { ctrlKey: true, altKey: true }), key("keydown", "KeyC", { ctrlKey: true })]) {
+      expect(send(e)).toBe(false);
+    }
+    send(key("keydown", "Space", { ctrlKey: true }));
+    send(new Event("blur"));
+    expect(log).toEqual(["press", "release"]);
   });
 });
 
@@ -205,6 +222,17 @@ describe("voice choice", () => {
     expect(pickNatural("natural:emma", ready)).toBe("emma");
     expect(pickNatural("Microsoft Zira", ready)).toBeNull();
     expect(pickNatural("natural:emma", { state: "loading" })).toBeNull();
+  });
+
+  it("starts a long first sentence at a comma, without chopping numbers or short pieces", () => {
+    expect(speechParts("Barcelona lead La Liga on 51 points from 18 matches, eight clear of Real Madrid. Only the top three could be confirmed.")).toEqual([
+      "Barcelona lead La Liga on 51 points from 18 matches,",
+      "eight clear of Real Madrid.",
+      "Only the top three could be confirmed.",
+    ]);
+    expect(speechParts("Searching.")).toEqual(["Searching."]);
+    const whole = "Yes, the build used 1,250 modules and finished without any warnings.";
+    expect(speechParts(whole)).toEqual([whole]);
   });
 
   it("splits a reply into sentences the server accepts, and loses nothing", () => {

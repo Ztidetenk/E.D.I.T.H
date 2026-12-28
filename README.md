@@ -29,15 +29,84 @@ On Windows, shell drones use PowerShell 7 when it is installed and Windows Power
 
 Claude drones ask the confirmation gate before risky commands. Shell drones do not: they are plain terminals.
 
+## Stark Protocols
+
+A protocol is a list of steps in `config/protocols.json`, started from the HUD or by saying "Initiate Repo Audit protocol". The file is created with four starters on the first start. It is yours to edit, git ignores it, and the HUD picks up changes at once.
+
+```json
+{
+  "id": "MORNING",
+  "name": "Morning",
+  "description": "Shown when you point at the button.",
+  "requireConfirmation": true,
+  "steps": [
+    { "command": "git fetch" },
+    { "drone": "claude", "cwd": "~/projects/app", "prompt": "Summarise what changed since yesterday." },
+    { "report": "system" }
+  ]
+}
+```
+
+- `command` runs in the system shell (PowerShell on Windows, `sh` elsewhere) in the working folder, for at most 10 minutes. Risky commands still ask on the confirmation gate. The output goes to the Intel Log.
+- `drone` deploys `claude` or `shell`. `cwd` is optional, and so is `prompt` for a Claude drone.
+- `prompt` sends a prompt to E.D.I.T.H. It has to be the last step, because the protocol ends once she starts on it.
+- `report: "system"` reads out load, login, drones and open directives, without using Claude.
+
+A protocol stops at the first step that fails. One with a mistake or an unknown setting is left out, and the HUD says why.
+
+## Directives
+
+The Directives panel shows the checklist in `directives.md` and the entries of `schedule.md`. Both come from the folder in `VAULT_PATH`, or from `sample-vault/`, which is created on the first start. Changes go both ways.
+
+A tick changes one character in the file. If the file was edited since the HUD last showed it, the tick follows the directive's text, and is refused if that text is gone or appears more than once.
+
 ## Voice
 
 Listening needs a browser that recognises speech on the device: desktop Chrome 139 or later, or desktop Firefox 160 or later. Edge works once it offers on-device recognition. Everywhere else, including the desktop overlay, listening stays off and the HUD says so. Speech never goes to a server, and only voices that run on your computer are offered for replies.
 
 "Get natural voices" downloads [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) once (about 330 MB, Apache 2.0) from Hugging Face into `.edith/voice`. After that the server makes the speech itself and works offline. Velvet is the default. Delete that folder to remove the voices.
 
-Say "EDITH" and a command, or hold Alt+Space or the "Hold to talk" button. The command lands in the command bar for you to check, unless you turn on "Send spoken commands at once". "EDITH, stand down all drones" always works at once. The microphone is ignored while E.D.I.T.H. speaks.
+The Intel Wire shows a Voice entry for each spoken line, with the time to the first sound, or the reason when she could not speak. With several HUD windows open, the one you looked at last speaks, even while it is hidden.
 
-Windows can keep Alt+Space for its own window menu. If so, use the button.
+Hold Ctrl+Space, the voice button or the microphone in the command bar while you speak, and let go when you are done. There is no wake word: the microphone is off at all other times. The command lands in the command bar for you to check, unless you turn on "Auto-send". "Stand down all drones" always works at once. Holding the key also stops E.D.I.T.H. when she is speaking, and she stays quiet until you let go. The key works while the HUD window has the focus.
+
+## Smooth motion
+
+The core draws at full sharpness and drops a step when your machine misses 60 fps for two seconds. The motion stays the same. The gauge button in the top bar shows the measured frame rate, the sharpness and the graphics chip that Chrome uses.
+
+If the core stands still, motion is off. Windows asks for that when "Animation effects" is off. Press "Turn motion on" under the core.
+
+## AR Vision and Screen Intel
+
+AR Vision shows your camera behind the HUD and marks faces and objects. Screen Intel shows a screen or window you pick. The camera or sharing stops when you leave the mode.
+
+Tracking runs in the page. The first use downloads two MediaPipe models (5 MB) from Google and keeps them, so it works offline afterwards. The tags show measured values, except lines marked `SIM`, which are decorative.
+
+Pictures stay in the page. One frame, at most 1280 pixels wide, goes to Claude Code only when you:
+
+- press SCAN TARGET or SCAN SCREEN, or say "scan this";
+- turn on "Attach vision frame" (the eye in the command bar), which counts for one command;
+- send a command that asks for it, such as "look at my screen and fix this", while the picture is live.
+
+`@mediapipe/tasks-vision` is pinned to 0.10.35. From 1.0.0 on it sends usage metrics to Google and has no switch for that. The runtime is served from the installed package, not from the CDN in the spec.
+
+## Which model answers
+
+Every prompt gets a model and an effort level, still through your own `claude` login:
+
+| Tier | Model and effort | For |
+| - | - | - |
+| `FAST` | Haiku 5.5, low | Short questions, definitions, greetings, checks of your directives |
+| `SEARCH` | Sonnet 5.6, low | Web searches, live facts such as standings and prices, news, summaries, explanations, advice |
+| `HEAVY` | Opus 5.6, high | Code, building, files, bugs, and anything with a picture |
+
+The wording decides, in under a millisecond. When rules clash, the first match in `route()` in `server/src/modelRouter.ts` wins: "search for the latest build tools" is a search, "search this repo" is coding work. A prompt without a clear signal goes to Sonnet. If the HUD sends `classify: true`, Haiku decides those instead, and Sonnet takes over when it needs more than 3 seconds.
+
+To choose yourself, pick a model on the HUD, or start the prompt with "use opus to ..." or `/opus ...` (also `sonnet` and `haiku`), which wins over the HUD.
+
+Continuing a session keeps one conversation, whichever models take turns in it. If you ask a quick question outside of it and then continue with heavy work, that work goes back to the earlier session. The server forgets this when it restarts.
+
+Prompts in Stark Protocols are always routed by their wording. Drones use the model set in Claude Code.
 
 ## Login rules
 
@@ -69,12 +138,23 @@ The socket messages carry the same information as the spec's contract under diff
 | `system:status`, `system:auth_error` | `hello` and `status` |
 | `edith:state` | The HUD works it out from the `brain.*` events |
 | `edith:text_delta`, `edith:tool_use` | `brain.delta`, `brain.tool` |
+| `edith:route` | `brain.route` |
 | `edith:complete` | `brain.result` or `brain.error` |
+| `protocol:trigger` | `protocol.trigger` with `id` |
+| `vault:toggle_directive` with `lineIndex` | `vault.toggle` with `line`, `text`, `rev` and `done`, so a changed file cannot tick the wrong line |
+| `vault:update` | `vault.update` |
 | `protocol:confirmation_required`, `protocol:confirm` | `gate.pending`, `gate.answer` |
 
 - More than `ANTHROPIC_API_KEY` is stripped from the environment, because other variables also outrank the login.
 - The 120 second silence limit applies while Claude is answering. While a tool runs or waits for your confirmation it is 20 minutes, because tools print nothing.
 - On Windows a run is stopped with `taskkill` straight away. Windows has no SIGINT for another process.
+
+## Speed
+
+- Haiku and Sonnet runs get the basic tools only (shell, files, web search). They skip your MCP servers, connectors and skills, because Claude Code waits for every server to start before it answers. Opus runs still load everything.
+- One idle Claude process each for Haiku and Sonnet is kept ready, about 100 MB each. They are replaced after every command and every 30 minutes.
+- E.D.I.T.H. speaks each `<hud>` line as soon as it is complete, not at the end of the reply.
+- Every command prints a `[timing]` line in the terminal and the feed, with the seconds since it was sent. It never contains your prompt.
 
 ## Checks
 

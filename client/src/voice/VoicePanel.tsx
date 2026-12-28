@@ -1,4 +1,4 @@
-import { Mic, MicOff, Volume2 } from "lucide-react";
+import { Mic, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { NATURAL_VOICES, VOICE_DOWNLOAD_MB } from "@edith/shared/speech";
 import type { ListenerState } from "./listener";
@@ -15,45 +15,71 @@ import {
   saveVoice,
   speak,
 } from "./speech";
-import { useVoiceLink } from "./useVoiceLink";
+import { Menu, Switch, type MenuOption } from "../components/ui";
+import { reticle, useHud } from "../lib/store";
+import { TALK_KEY } from "./talkKey";
+import { useSharedVoice, useTalkButton } from "./VoiceProvider";
 
-const STATE_TEXT: Record<ListenerState, string> = {
-  off: "MIC OFF",
-  standby: 'SAY "EDITH"',
-  armed: "GO AHEAD",
-  talking: "LISTENING",
-  muted: "PAUSED WHILE SPEAKING",
-};
+const STATE_TEXT: Record<ListenerState, string> = { off: "MIC OFF", talking: "LISTENING" };
 
-const BUTTON =
-  "border border-ice/40 px-2 py-1.5 text-sm text-ice-soft hover:bg-ice/15 disabled:opacity-40 disabled:hover:bg-transparent";
+const BARS = 44;
 
-function Waveform({ meter }: { meter: MicMeter | null }) {
+/** Bars that follow the microphone, and E.D.I.T.H.'s own voice while it speaks. */
+function Waveform({ meter, speaking }: { meter: MicMeter | null; speaking: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const still = useHud((s) => s.lowMotion);
+  const live = meter !== null || speaking;
   useEffect(() => {
     const canvas = ref.current!;
     const g = canvas.getContext("2d")!;
     const samples = new Float32Array(1024);
+    const heights = new Float32Array(BARS);
     let frame = 0;
-    const draw = () => {
-      const { width, height } = canvas;
+    const draw = (now: number) => {
+      const ratio = Math.min(devicePixelRatio, 2);
+      const w = Math.round(canvas.clientWidth * ratio);
+      const h = Math.round(canvas.clientHeight * ratio);
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
       if (meter) meter.read(samples);
       else samples.fill(0);
-      g.clearRect(0, 0, width, height);
-      g.strokeStyle = meter ? "#38BDF8" : "rgba(56,189,248,.35)";
-      g.lineWidth = 2;
+      const light = g.createLinearGradient(0, 0, w, 0);
+      light.addColorStop(0, "#38bdf8");
+      light.addColorStop(0.5, "#e0f2fe");
+      light.addColorStop(1, "#a78bfa");
+      g.clearRect(0, 0, w, h);
+      g.fillStyle = light;
+      g.globalAlpha = live ? 1 : 0.32;
+      g.shadowColor = "#38bdf8";
+      g.shadowBlur = live ? 8 * ratio : 0;
+      const step = w / BARS;
+      const per = Math.floor(samples.length / BARS);
       g.beginPath();
-      for (let x = 0; x < width; x += 2) {
-        const v = samples[Math.floor((x / width) * samples.length)]!;
-        g.lineTo(x, height / 2 + Math.max(-1, Math.min(1, v * 3)) * (height / 2 - 2));
+      for (let i = 0; i < BARS; i++) {
+        let sum = 0;
+        for (let j = 0; j < per; j++) sum += samples[i * per + j]! ** 2;
+        const edge = Math.sin(((i + 0.5) / BARS) * Math.PI);
+        const voice = speaking ? reticle.voice * (0.35 + 0.65 * Math.abs(Math.sin(i * 1.7 + now / 90))) : 0;
+        const wanted = Math.min(1, (Math.sqrt(sum / per) * 7 + voice) * (0.35 + 0.65 * edge));
+        heights[i] = heights[i]! + (wanted - heights[i]!) * 0.4;
+        const tall = Math.max(2 * ratio, heights[i]! * h * 0.9);
+        g.roundRect(i * step + step * 0.28, (h - tall) / 2, step * 0.44, tall, step * 0.22);
       }
-      g.stroke();
-      if (meter) frame = requestAnimationFrame(draw);
+      // One fill for all bars, because each fill blurs its own glow.
+      g.fill();
+      if (live && !still) frame = requestAnimationFrame(draw);
     };
-    draw();
-    return () => cancelAnimationFrame(frame);
-  }, [meter]);
-  return <canvas ref={ref} width={480} height={80} className="h-10 w-full" aria-hidden />;
+    frame = requestAnimationFrame(draw);
+    const watcher = new ResizeObserver(() => !live && draw(0));
+    watcher.observe(canvas);
+    return () => {
+      cancelAnimationFrame(frame);
+      watcher.disconnect();
+    };
+  }, [meter, speaking, live, still]);
+  return <canvas ref={ref} className="h-11 w-full" aria-hidden />;
 }
 
 function VoiceSelect() {
@@ -71,60 +97,59 @@ function VoiceSelect() {
 
   const naturalId = pickNatural(chosen, natural);
   const current = naturalId ? naturalKey(naturalId) : (pickVoice(voices, chosen)?.voiceURI ?? "");
+  const options: MenuOption[] = [
+    ...(natural.state === "ready"
+      ? NATURAL_VOICES.map((v) => ({ value: naturalKey(v.id), label: v.name, detail: v.detail, group: "Natural" }))
+      : []),
+    ...voices.map((v) => ({ value: v.voiceURI, label: v.name, detail: v.lang, group: "This computer" })),
+  ];
   const usable = natural.state === "ready" || voices.length > 0;
   return (
     <div className="flex flex-col gap-1">
       {natural.state === "absent" && (
-        <button type="button" className={BUTTON} onClick={downloadNatural}>
+        <button type="button" className="btn w-full" onClick={downloadNatural}>
           Get natural voices ({VOICE_DOWNLOAD_MB} MB)
         </button>
       )}
       {natural.state === "absent" && natural.error && (
-        <p role="alert" className="text-sm text-crimson">
+        <p role="alert" className="text-xs text-crimson">
           {natural.error}
         </p>
       )}
-      {natural.state === "downloading" && <p className="text-sm text-ice-soft">Downloading natural voices: {natural.percent}%</p>}
-      {natural.state === "loading" && <p className="text-sm text-ice-soft">Loading natural voices...</p>}
-      {!usable && <p className="text-sm text-optic/70">No on-device voice is installed, so E.D.I.T.H. replies in text only.</p>}
+      {natural.state === "downloading" && (
+        <div>
+          <p className="flex justify-between text-xs text-slate-400">
+            Downloading natural voices <span className="font-data text-optic">{natural.percent}%</span>
+          </p>
+          <div className="mt-1.5 h-0.5 overflow-hidden rounded-full bg-white/[0.07]">
+            <div className="h-full rounded-full bg-ice shadow-[0_0_8px_#38bdf8]" style={{ width: `${natural.percent}%` }} />
+          </div>
+        </div>
+      )}
+      {natural.state === "loading" && <p className="text-xs text-slate-400">Loading natural voices...</p>}
+      {!usable && <p className="text-xs text-slate-500">No on-device voice is installed, so E.D.I.T.H. replies in text only.</p>}
       {usable && (
-        <div className="flex gap-1">
-          <select
-            aria-label="E.D.I.T.H. voice"
-            className="min-w-0 flex-1 border border-ice/40 bg-lens px-1 py-1.5 text-sm text-optic"
+        <div className="flex items-center gap-1">
+          <Menu
+            label="E.D.I.T.H. voice"
             value={current}
-            onChange={(e) => {
-              saveVoice(e.target.value);
-              setChosen(e.target.value);
+            options={options}
+            onPick={(voice) => {
+              saveVoice(voice);
+              setChosen(voice);
             }}
+            className="btn min-w-0 flex-1 justify-between! px-2.5!"
           >
-            {!current && <option value="">Choose a voice</option>}
-            {natural.state === "ready" && (
-              <optgroup label="Natural">
-                {NATURAL_VOICES.map((v) => (
-                  <option key={v.id} value={naturalKey(v.id)}>
-                    {v.name} ({v.detail})
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {voices.length > 0 && (
-              <optgroup label="This computer">
-                {voices.map((v) => (
-                  <option key={v.voiceURI} value={v.voiceURI}>
-                    {v.name} ({v.lang})
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
+            <span className="min-w-0 truncate">{options.find((o) => o.value === current)?.label ?? "Choose a voice"}</span>
+          </Menu>
           <button
             type="button"
-            className={BUTTON}
+            className="icon-btn"
             aria-label="Test voice"
+            title="Test voice"
             onClick={() => void speak("Good evening, Operator. All systems are online.")}
           >
-            <Volume2 size={14} />
+            <Volume2 />
           </button>
         </div>
       )}
@@ -132,67 +157,57 @@ function VoiceSelect() {
   );
 }
 
-function Option({ on, onChange, children }: { on: boolean; onChange: (on: boolean) => void; children: string }) {
-  return (
-    <label className="flex items-center gap-2 text-sm font-semibold text-ice-soft">
-      <input type="checkbox" className="accent-ice" checked={on} onChange={(e) => onChange(e.target.checked)} />
-      {children}
-    </label>
-  );
-}
-
 export function VoicePanel() {
-  const { voice, autoSend, setAutoSend, spoken, setSpoken } = useVoiceLink();
-  const { support, state, interim, error, wake, installing, meter } = voice;
+  const { voice, autoSend, setAutoSend, spoken, setSpoken } = useSharedVoice();
+  const talk = useTalkButton();
+  const speaking = useHud((s) => s.speaking);
+  const { support, state, interim, error, installing, meter } = voice;
   const ready = support?.state === "ready";
+  const on = state !== "off";
   return (
-    <div className="flex flex-col gap-2">
-      <span role="status" className="font-data text-xs text-ice-soft">
-        {ready ? STATE_TEXT[state] : "UNAVAILABLE"}
-      </span>
-      {support && support.state !== "ready" && (
-        <div role="alert" className="border border-amber/60 p-2 text-sm leading-relaxed text-amber">
+    <div className="comms flex min-h-0 flex-col overflow-y-auto p-3" data-live={on || speaking}>
+      <div className="flex items-center justify-between">
+        <span role="status" className={`micro flex items-center gap-2 ${on || speaking ? "text-violet!" : ""}`}>
+          <span className={`led ${on || speaking ? "led-live" : "opacity-50"}`} />
+          {speaking ? "SPEAKING" : ready ? STATE_TEXT[state] : "UNAVAILABLE"}
+        </span>
+      </div>
+      <Waveform meter={meter} speaking={speaking} />
+      {interim && <p className="mb-2 text-optic">{interim}</p>}
+      {support && support.state !== "ready" ? (
+        <div role="alert" className="mt-1 border-l-2 border-amber/60 pl-2.5 text-xs leading-relaxed text-amber/90">
           <p>{support.message}</p>
           {support.state === "download" && (
-            <button type="button" className={`${BUTTON} mt-2`} disabled={installing} onClick={() => void voice.install()}>
+            <button type="button" className="btn mt-2 w-full" disabled={installing} onClick={() => void voice.install()}>
               {installing ? "Downloading..." : "Download speech pack"}
             </button>
           )}
         </div>
+      ) : (
+        <button {...talk} className="talk mt-1 flex touch-none items-center justify-center gap-2.5 select-none">
+          <Mic className="size-4" strokeWidth={1.75} />
+          <span className="text-left">
+            <span className="block text-[0.8125rem] leading-tight font-medium">{on ? "Listening" : "Hold to talk"}</span>
+            <span className="block font-data text-[0.625rem] leading-tight text-ice-soft/80">{on ? "release when done" : `or hold ${TALK_KEY}`}</span>
+          </span>
+        </button>
       )}
-      <Waveform meter={meter} />
-      {interim && <p className="text-sm text-optic">{interim}</p>}
-      <div className="grid grid-cols-2 gap-1">
-        <button type="button" className={BUTTON} disabled={!ready} aria-pressed={wake} onClick={() => voice.setWake(!wake)}>
-          {wake ? "Wake word on" : "Wake word off"}
-        </button>
-        <button
-          type="button"
-          className={`${BUTTON} flex touch-none items-center justify-center gap-1 select-none`}
-          disabled={!ready}
-          title="Alt+Space"
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId);
-            voice.press();
-          }}
-          onPointerUp={voice.release}
-          onPointerCancel={voice.release}
-        >
-          {state === "off" ? <MicOff size={14} /> : <Mic size={14} />} Hold to talk
-        </button>
-      </div>
       {error && (
-        <p role="alert" className="text-sm text-crimson">
+        <p role="alert" className="mt-2 text-xs text-crimson">
           {error}
         </p>
       )}
-      <VoiceSelect />
-      <Option on={autoSend} onChange={setAutoSend}>
-        Send spoken commands at once
-      </Option>
-      <Option on={spoken} onChange={setSpoken}>
-        Speak replies
-      </Option>
+      <div className="mt-2.5">
+        <VoiceSelect />
+      </div>
+      <div className="mt-2.5 border-t border-white/[0.06] pt-1.5">
+        <Switch on={autoSend} onChange={setAutoSend} title="Sends spoken commands at once, without waiting for you to press send">
+          Auto-send
+        </Switch>
+        <Switch on={spoken} onChange={setSpoken}>
+          Speak replies
+        </Switch>
+      </div>
     </div>
   );
 }

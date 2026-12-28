@@ -1,10 +1,14 @@
-import type { BrainCancel, BrainPrompt, CoreServerMessage } from "@edith/shared/protocol";
+import type { BrainCancel, BrainPrompt, CoreServerMessage, VisionFrame } from "@edith/shared/protocol";
+import { TIERS } from "@edith/shared/routing";
 import type { TelemetryMessage } from "@edith/shared/telemetry";
+import { captureFrame, getFeed, isLive } from "../vision/feed";
+import { asksToLook } from "../vision/phrases";
 import {
   canCommand,
   getHud,
   patchExchange,
   pushFeed,
+  recordTelemetry,
   reticle,
   runningExchange,
   setHud,
@@ -55,16 +59,22 @@ export function apply(msg: ServerMessage) {
   switch (msg.type) {
     case "hello":
       setHud({ operator: msg.operatorName, status: msg.status });
+      pushFeed("system", "HUD server", "Connected");
+      if (msg.status.state === "ready") pushFeed("system", "Claude Code", `Signed in, version ${msg.status.cliVersion ?? "unknown"}`);
       if (msg.activeRequestId) track(msg.activeRequestId, "Command already in progress");
       break;
     case "status":
       setHud({ status: msg.status });
       break;
     case "telemetry":
-      setHud({ telemetry: msg });
+      recordTelemetry(msg);
       break;
     case "brain.start":
       track(msg.requestId, msg.prompt);
+      break;
+    case "brain.route":
+      setHud({ route: msg });
+      pushFeed("system", "Route", `${TIERS[msg.tier].badge} ${msg.reason}`);
       break;
     case "brain.session":
       setHud({ sessionId: msg.sessionId });
@@ -72,6 +82,13 @@ export function apply(msg: ServerMessage) {
     case "brain.delta":
       reticle.pulse = 1;
       patchExchange(msg.requestId, (e) => ({ text: e.text + msg.text }));
+      break;
+    case "brain.hud":
+      // Shown and spoken by itself from here on.
+      patchExchange(msg.requestId, (e) => ({ hud: msg.hud, text: e.text.replace(/<hud>[\s\S]*?<\/hud>\s*/gi, "") }));
+      break;
+    case "brain.timing":
+      pushFeed("system", "Timing", msg.line);
       break;
     case "brain.tool":
       reticle.pulse = 1;
@@ -160,19 +177,30 @@ export function connect(): () => void {
   };
 }
 
-/** Sends the given text, or whatever is in the command bar. False if it could not be sent. */
-export function submitCommand(text?: string): boolean {
+/**
+ * Sends the given text, or whatever is in the command bar. False if it could not be sent.
+ * A camera or screen frame goes along when it is passed in, when the operator turned on
+ * "Attach vision frame", or when the command itself asks to look.
+ */
+export function submitCommand(text?: string, frame?: VisionFrame): boolean {
   const hud = getHud();
   const prompt = (text ?? hud.command).trim();
   if (!prompt || !canCommand(hud)) return false;
   const id = crypto.randomUUID();
   const message: BrainPrompt = { type: "brain.prompt", requestId: id, text: prompt };
+  if (hud.pick) message.tier = hud.pick;
+  else if (hud.classify) message.classify = true;
   if (hud.continueSession) {
     if (hud.sessionId) message.sessionId = hud.sessionId;
     else message.continueLatest = true;
   }
+  const look = asksToLook(prompt, getFeed().kind);
+  const picture = frame ?? (isLive() && (hud.attachFrame || look) ? captureFrame() : null);
+  if (picture) message.frame = picture;
   if (!sendMessage(message)) return false;
-  setHud({ command: "" });
+  setHud({ command: "", attachFrame: false });
+  if (picture) pushFeed("system", "Vision frame sent to Claude Code");
+  else if (look) pushFeed("system", "No picture was attached", "Open AR Vision or Screen Intel first.");
   track(id, prompt);
   return true;
 }

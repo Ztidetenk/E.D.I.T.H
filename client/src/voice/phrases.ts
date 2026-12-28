@@ -1,11 +1,8 @@
 /** "edit" and "eat it" are common mishearings, so they only count after "hey". */
-const WAKE = /\b(?:hey[\s,]+(?:edith|edyth|edit|eat it|e[.\s]*d[.\s]*i[.\s]*t[.\s]*h)|edith|edyth|e\.?\s?d\.?\s?i\.?\s?t\.?\s?h)\b[.,!?:\s]*/i;
+const NAME = /^\s*(?:hey[\s,]+(?:edith|edyth|edit|eat it|e[.\s]*d[.\s]*i[.\s]*t[.\s]*h)|edith|edyth|e\.?\s?d\.?\s?i\.?\s?t\.?\s?h)\b[.,!?:\s]*/i;
 
-/** Returns what follows the wake word, "" when nothing follows, or null when the wake word is absent. */
-export function afterWakeWord(text: string): string | null {
-  const m = WAKE.exec(text);
-  return m ? text.slice(m.index + m[0].length).trim() : null;
-}
+/** Nobody has to say "EDITH" first, but set phrases such as "scan this" also work when they do. */
+export const withoutName = (text: string): string => text.replace(NAME, "").trim();
 
 const STAND_DOWN = /^(?:please )?(?:stand down|turn off|shut down|recall|stop) (?:all )?(?:of )?(?:the |my )?drones(?: now| please)?$/;
 
@@ -14,6 +11,6 @@ const STAND_DOWN = /^(?:please )?(?:stand down|turn off|shut down|recall|stop) (
  * question about drones does not set it off.
  */
 export function isStandDown(text: string): boolean {
-  const said = (afterWakeWord(text) ?? text).toLowerCase().replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim();
+  const said = withoutName(text).toLowerCase().replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim();
   return STAND_DOWN.test(said);
 }

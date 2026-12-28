@@ -5,6 +5,14 @@ import { DroneManager } from "./droneManager.ts";
 import { connectDrones, type DroneConnection } from "./droneSocket.ts";
 import { launchCommand } from "./launch.ts";
 
+let current: DroneManager | null = null;
+
+/** The drones of this server, for other modules that deploy them. Available once the server is set up. */
+export function droneManager(): DroneManager {
+  if (!current) throw new Error("The drones are not running.");
+  return current;
+}
+
 export const drones: ServerModule = ({ hub, link, config }) => {
   const manager = new DroneManager({
     childEnv,
@@ -24,6 +32,7 @@ export const drones: ServerModule = ({ hub, link, config }) => {
       return { args, env, onExit: dispose };
     },
   });
+  current = manager;
   const connections = new WeakMap<object, DroneConnection>();
   hub.onConnect((client) => {
     const connection = connectDrones(manager, (message) => client.send(message));
@@ -31,5 +40,8 @@ export const drones: ServerModule = ({ hub, link, config }) => {
     client.onClose(() => connection.close());
   });
   hub.handle("drone", (message, client) => void connections.get(client)?.handle(message));
-  return () => manager.shutdown();
+  return () => {
+    manager.shutdown();
+    if (current === manager) current = null;
+  };
 };
