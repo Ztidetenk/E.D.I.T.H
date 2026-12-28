@@ -121,8 +121,20 @@ Each `claude` that E.D.I.T.H. starts gets a hook that sends every shell command 
 It guards against accidents, not against a program that is trying to get around it:
 
 - It reads the command text, so it cannot see what a script or build task does once started.
-- It covers shell commands. File edits and MCP tools follow Claude Code's own permissions.
+- It covers shell commands. File edits and MCP tools ask as described under Permissions.
 - Commands you type yourself in a shell drone are not checked, and neither is a `claude` you start there.
+
+### Permissions
+
+Claude Code asks before it runs most commands, writes outside the working folder, opens a web page or uses an MCP tool. `claude -p` cannot show that question, so a `PermissionRequest` hook puts it on the HUD: an ice-blue card, not the crimson lock. The run waits up to 5 minutes for **Allow once**, **Always allow** or **Deny**, by click or voice, and then carries on. Edits inside the working folder and web searches still need no answer. Claude drones ask in their own terminal.
+
+**Always allow** is narrow, and the shield button in the top bar lists every entry and takes it back:
+
+- A command: the exact text, shell and folder, until a script it names changes. Files that the script loads are not checked.
+- A file: that one file. A web page: that exact address.
+- Not offered for risky commands, MCP tools, commands with variables or code from the internet, or files in dot folders and system folders.
+
+The list is in `.edith/allowed.json` in your home folder. The server reads it only when it starts, and Claude's file tools cannot change it.
 
 To gate something else on the server, use `gate.runCommand` or `gate.runProtocol` from `server/src/gate/module.ts`.
 

@@ -1,8 +1,10 @@
+import type { AllowedAction } from '@edith/shared/gate';
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { onServerMessage, sendMessage } from '../lib/link';
 import { setHud, useHud } from '../lib/store';
 import { ConfirmationGate } from './ConfirmationGate';
+import { PermissionCard } from './PermissionCard';
 import { useConfirmationGate } from './useConfirmationGate';
 import { gateVoiceLink } from './voiceLink';
 
@@ -13,7 +15,17 @@ export function GatePanel() {
   const connected = useHud((hud) => hud.link !== 'closed');
   const gate = useConfirmationGate({ connected, subscribe: onServerMessage, send: sendMessage, speak });
 
-  const action = gate.current?.action ?? null;
+  useEffect(
+    () =>
+      onServerMessage((message) => {
+        if (message.type === 'gate.allowed') setHud({ allowed: message.allowed as AllowedAction[] });
+      }),
+    [],
+  );
+
+  const question = gate.current?.kind === 'permission';
+  // Only the lock turns the core crimson. An ordinary question leaves it alone.
+  const action = question ? null : (gate.current?.action ?? null);
   useEffect(() => {
     setHud({ gate: action });
     return () => setHud({ gate: null });
@@ -27,6 +39,7 @@ export function GatePanel() {
     };
   }, [onSentence]);
 
+  if (question) return <PermissionCard gate={gate} talkKey={gateVoiceLink.talkKey} />;
   // Outside the center stage, so that no drawer or wing can cover it.
   return createPortal(<ConfirmationGate gate={gate} talkKey={gateVoiceLink.talkKey} />, document.body);
 }

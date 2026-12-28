@@ -1,7 +1,7 @@
-import type { GateAnswerMessage, GateDecision, PendingConfirmation } from '@edith/shared/gate';
+import type { GateAnswerMessage, PendingConfirmation } from '@edith/shared/gate';
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { gateReducer, isGateMessage } from './gateState';
-import { GateVoice } from './gateVoice';
+import { GateVoice, type GateAnswer } from './gateVoice';
 
 export interface GateConnection {
   connected: boolean;
@@ -13,10 +13,10 @@ export interface GateConnection {
 }
 
 export interface GateController {
-  /** The confirmation to show. The reticle is crimson while this is set. */
+  /** What to show. Anything but a permission question turns the reticle crimson. */
   current: PendingConfirmation | null;
   waitingCount: number;
-  answer: (id: string, decision: GateDecision) => void;
+  answer: (id: string, answer: GateAnswer) => void;
   /** Feed every finished spoken sentence here first. True means the gate used it. */
   onSentence: (sentence: string) => boolean;
 }
@@ -26,11 +26,12 @@ export function useConfirmationGate({ connected, subscribe, send, speak }: GateC
   const sendRef = useRef(send);
   sendRef.current = send;
 
-  const answerVia = useCallback((id: string, decision: GateDecision, via: GateAnswerMessage['via']) => {
+  const answerVia = useCallback((id: string, answer: GateAnswer, via: GateAnswerMessage['via']) => {
     // The dialog closes when the server confirms with gate.resolved, not before.
-    sendRef.current({ type: 'gate.answer', id, decision, via });
+    const always = answer === 'always';
+    sendRef.current({ type: 'gate.answer', id, decision: always ? 'confirm' : answer, ...(always && { always }), via });
   }, []);
-  const voice = useMemo(() => new GateVoice((id, decision) => answerVia(id, decision, 'voice')), [answerVia]);
+  const voice = useMemo(() => new GateVoice((id, answer) => answerVia(id, answer, 'voice')), [answerVia]);
 
   useEffect(
     () =>
@@ -56,7 +57,7 @@ export function useConfirmationGate({ connected, subscribe, send, speak }: GateC
   return {
     current,
     waitingCount: pending.length,
-    answer: useCallback((id: string, decision: GateDecision) => answerVia(id, decision, 'click'), [answerVia]),
+    answer: useCallback((id: string, answer: GateAnswer) => answerVia(id, answer, 'click'), [answerVia]),
     onSentence: useCallback((sentence: string) => voice.hear(sentence), [voice]),
   };
 }

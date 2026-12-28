@@ -1,7 +1,7 @@
 import type { PendingConfirmation } from '@edith/shared/gate';
 import { describe, expect, it } from 'vitest';
 import { gateReducer } from './gateState';
-import { ECHO_TAIL_MS, GateVoice, gateQuestion, matchGatePhrase } from './gateVoice';
+import { ECHO_TAIL_MS, GateVoice, gateQuestion, matchGatePhrase, matchPermissionPhrase } from './gateVoice';
 
 const confirmation = (id: string, action = 'rm -rf build'): PendingConfirmation => ({
   id, action, kind: 'command', reasons: ['Deletes files'], source: 'hud', createdAt: 0, expiresAt: 1,
@@ -22,6 +22,29 @@ describe('matchGatePhrase', () => {
     for (const action of ['rm x', 'execute', 'yes execute']) {
       expect(matchGatePhrase(gateQuestion(confirmation('a', action)))).not.toBe('confirm');
     }
+  });
+});
+
+describe('matchPermissionPhrase', () => {
+  it.each([['Allow', 'confirm'], ['Yes.', 'confirm'], ['EDITH, go ahead', 'confirm'], ['Always allow!', 'always'], ['Deny', 'abort'], ["Don't allow it", 'abort'], ['never allow', 'abort']])(
+    '%s: %s',
+    (text, answer) => expect(matchPermissionPhrase(text, true)).toBe(answer),
+  );
+  it('ignores longer sentences, her own question, and always where it is not offered', () => {
+    expect(matchPermissionPhrase('allow me to explain', true)).toBeNull();
+    expect(matchPermissionPhrase('always allow', false)).toBeNull();
+    const question = gateQuestion({ ...confirmation('a'), kind: 'permission', title: 'Run brain.py' });
+    expect(question).toBe('I need your approval to run brain.py.');
+    expect(matchPermissionPhrase(question, true)).toBeNull();
+  });
+  it('never confirms a risky command', async () => {
+    const answers: string[] = [];
+    let time = 0;
+    const voice = new GateVoice((_id, answer) => answers.push(answer), () => time);
+    await voice.ask(confirmation('a'), async () => undefined);
+    time = 1000;
+    for (const phrase of ['allow', 'yes', 'always allow', 'go ahead']) expect(voice.hear(phrase)).toBe(false);
+    expect(answers).toEqual([]);
   });
 });
 

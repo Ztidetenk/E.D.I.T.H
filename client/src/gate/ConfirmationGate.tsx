@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { GateController } from './useConfirmationGate';
 import './ConfirmationGate.css';
 
-/** A click already on its way when the dialog appears must not confirm it. */
-const CONFIRM_DELAY_MS = 600;
+/** A click already on its way when the dialog appears must not answer it. */
+export const ANSWER_DELAY_MS = 600;
 
 interface Props {
   gate: GateController;
@@ -35,7 +35,7 @@ function GateDialog({ confirmation, waitingCount, answer, talkKey }: DialogProps
   useEffect(() => {
     // Focus the panel and not a button, so that a stray Enter does nothing.
     dialog.current?.focus();
-    const guard = setTimeout(() => setReady(true), CONFIRM_DELAY_MS);
+    const guard = setTimeout(() => setReady(true), ANSWER_DELAY_MS);
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => {
       clearTimeout(guard);
