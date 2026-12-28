@@ -10,7 +10,7 @@ export interface PendingConfirmation {
   action: string;
   /** Plain-language reasons the action was flagged. */
   reasons: string[];
-  /** Where it came from, such as `hud` or `DRONE-01`. */
+  /** Where it came from, such as `HUD` or `DRONE-01`. */
   source: string;
   createdAt: number;
   expiresAt: number;
