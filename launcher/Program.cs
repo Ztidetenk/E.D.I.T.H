@@ -78,6 +78,8 @@ namespace EdithLauncher
         bool wasOurs;
         string failure;
         volatile bool closed;
+        /// <summary>Opening the app is the request to launch her, so nobody has to press a button.</summary>
+        bool opening = true;
 
         public Launcher(Edith edith, string fonts)
         {
@@ -167,6 +169,12 @@ namespace EdithLauncher
             last = now;
             mood = now.Online ? Mood.Online : failure != null ? Mood.Failed : now.Ours ? Mood.Starting : Mood.Offline;
             Show();
+            if (opening)
+            {
+                opening = false;
+                if (mood == Mood.Offline) Primary();
+                else openWhenReady = true;
+            }
             if (openWhenReady && now.Online)
             {
                 openWhenReady = false;

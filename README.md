@@ -19,7 +19,7 @@ Then open http://127.0.0.1:5173. To change your operator name, working folder or
 npm run launcher
 ```
 
-This builds a small window that starts E.D.I.T.H. without a terminal and opens the HUD in Chrome. Windows does not let a program pin itself, so do that once: right-click its icon on the taskbar and choose **Pin to taskbar**. It is also in the Start menu.
+This builds an app that needs no terminal: open it, and it starts E.D.I.T.H. and shows the HUD in Chrome. Windows does not let a program pin itself, so do that once: right-click its icon on the taskbar and choose **Pin to taskbar**. It is also in the Start menu.
 
 - It installs new packages when `package-lock.json` changed, and shows why a start failed.
 - E.D.I.T.H. keeps running when you close the launcher. **Stop** ends her and her drones. It leaves alone what you started in a terminal.

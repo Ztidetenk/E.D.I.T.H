@@ -47,22 +47,20 @@ function Show-Launcher {
 
 $app = Start-Process $exe -PassThru
 Wait-For "the launcher window" 20 { Get-Launcher } | Out-Null
+# Opening it is enough: she starts without a click.
+Wait-For "the start" 15 { Find-Named (Get-Launcher) "Cancel" } | Out-Null
 Start-Sleep 3
-Save-Shot "1-ready"
-
-Press "Launch"
-Start-Sleep 2
-Save-Shot "2-starting"
+Save-Shot "1-starting"
 Wait-For "server and HUD" 240 { (Test-Port 3001) -and (Test-Port 5173) } | Out-Null
 $hud = Wait-For "the HUD window" 60 { Get-Process chrome -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like "E.D.I.T.H.*" } }
 Write-Host "HUD window: $($hud.MainWindowTitle)"
 Start-Sleep 6
-Save-Shot "3-hud"
+Save-Shot "2-hud"
 Wait-For "the launcher to step aside" 10 { (Get-Launcher).GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Current.WindowVisualState -eq "Minimized" } | Out-Null
 Show-Launcher
 Wait-For "Open HUD" 15 { Find-Named (Get-Launcher) "Open HUD" } | Out-Null
 Start-Sleep 3
-Save-Shot "4-online"
+Save-Shot "3-online"
 $cpu = $app.TotalProcessorTime.TotalSeconds; Start-Sleep 5; $app.Refresh()
 Write-Host ("Launcher CPU with its window open: {0:P0} of one core" -f (($app.TotalProcessorTime.TotalSeconds - $cpu) / 5))
 
@@ -73,7 +71,10 @@ if (-not ((Test-Port 3001) -and (Test-Port 5173))) { throw "She stopped when the
 Write-Host "She keeps running after the launcher closes."
 
 $app = Start-Process $exe -PassThru
+Wait-For "the reopened launcher" 20 { Get-Launcher } | Out-Null
+Wait-For "the HUD to come back" 20 { (Get-Launcher).GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Current.WindowVisualState -eq "Minimized" } | Out-Null
 Start-Process $exe
+Wait-For "the second start to show the first launcher" 10 { (Get-Launcher).GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Current.WindowVisualState -eq "Normal" } | Out-Null
 Press "Stop"
 Wait-For "both ports to close" 20 { -not (Test-Port 3001) -and -not (Test-Port 5173) } | Out-Null
 Wait-For "Launch" 15 { Find-Named (Get-Launcher) "Launch" } | Out-Null
@@ -86,7 +87,7 @@ try {
   Press "Launch"
   Wait-For "the failure" 90 { Find-Named (Get-Launcher) "Try again" } | Out-Null
   Start-Sleep 2
-  Save-Shot "5-failed"
+  Save-Shot "4-failed"
 }
 finally { $blocker.Stop() }
 Press "Close"
