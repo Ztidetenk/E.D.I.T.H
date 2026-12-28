@@ -20,10 +20,11 @@ test("a run moves the state pill and ends with the server's text", () => {
   expect(pill()).toBe("EXECUTING");
   apply({ type: "brain.toolResult", requestId: "a", toolUseId: "t", isError: false });
   apply({ type: "brain.delta", requestId: "a", text: "<hud>Do" });
-  apply({ type: "brain.result", requestId: "a", sessionId: "s1", hud: "Done.", text: "Full", denied: [], durationMs: 1 });
+  apply({ type: "brain.result", requestId: "a", sessionId: "s1", hud: "Done.", text: "Full", denied: [{ name: "Bash", target: "rm x" }], durationMs: 1 });
   expect(pill()).toBe("ONLINE");
   expect(last()).toMatchObject({ hud: "Done.", text: "Full", status: "done" });
   expect(getHud().sessionId).toBe("s1");
+  expect(getHud().feed.at(-1)).toMatchObject({ kind: "error", name: "Bash refused", detail: "rm x" });
 });
 
 test("a busy rejection leaves the first run going", () => {

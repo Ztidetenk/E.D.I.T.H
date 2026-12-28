@@ -6,7 +6,7 @@ import type { ServerModule } from "../modules.ts";
 type Change = FilesChanged["changes"][number];
 
 /** Folders that change constantly or hold thousands of files nobody reads. */
-const IGNORED = new Set([".git", "node_modules", "dist", "build", ".next", ".cache", ".tmp", ".venv", "__pycache__"]);
+const IGNORED = new Set([".git", ".edith", "node_modules", "dist", "build", ".next", ".cache", ".tmp", ".venv", "__pycache__"]);
 const BATCH_MS = 250;
 /** A git checkout can touch thousands of files. The feed only has room for a few. */
 const MAX_CHANGES = 20;

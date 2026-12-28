@@ -90,7 +90,8 @@ export function apply(msg: ServerMessage) {
       pushFeed("system", `Retrying, ${msg.attempt} of ${msg.maxRetries}`, msg.reason);
       break;
     case "brain.result":
-      patchExchange(msg.requestId, (e) => ({ status: "done", hud: msg.hud, text: msg.text || (msg.hud ? "" : e.text) }));
+      patchExchange(msg.requestId, (e) => ({ status: "done", denied: msg.denied, hud: msg.hud, text: msg.text || (msg.hud ? "" : e.text) }));
+      for (const { name, target } of msg.denied) pushFeed("error", `${name} refused`, target);
       setHud({ sessionId: msg.sessionId });
       endRun();
       break;

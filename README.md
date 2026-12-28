@@ -25,11 +25,15 @@ New server features go in their own folder and add one line to `server/src/modul
 
 A drone is a real terminal that runs `claude` or your shell. It belongs to the server, so it keeps running when you reload the page or close the Terminal Deck, and ends when the server stops. "Stand down all drones" stops every drone and what it started, and no other terminal on your computer. A program that detached itself completely from its drone is not found.
 
+On Windows, shell drones use PowerShell 7 when it is installed and Windows PowerShell otherwise. If the native terminal package cannot load, shell drones run in a simple line mode and the Terminal Deck says so.
+
 Claude drones ask the confirmation gate before risky commands. Shell drones do not: they are plain terminals.
 
 ## Voice
 
-Listening needs a browser that recognises speech on the device: desktop Chrome 139 or later, or desktop Firefox 160 or later. Edge works once it offers on-device recognition. Everywhere else, including the desktop overlay, listening stays off and the HUD says so. Speech never goes to a server, and only voices installed on your computer are offered for replies.
+Listening needs a browser that recognises speech on the device: desktop Chrome 139 or later, or desktop Firefox 160 or later. Edge works once it offers on-device recognition. Everywhere else, including the desktop overlay, listening stays off and the HUD says so. Speech never goes to a server, and only voices that run on your computer are offered for replies.
+
+"Get natural voices" downloads [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) once (about 330 MB, Apache 2.0) from Hugging Face into `.edith/voice`. After that the server makes the speech itself and works offline. Velvet is the default. Delete that folder to remove the voices.
 
 Say "EDITH" and a command, or hold Alt+Space or the "Hold to talk" button. The command lands in the command bar for you to check, unless you turn on "Send spoken commands at once". "EDITH, stand down all drones" always works at once. The microphone is ignored while E.D.I.T.H. speaks.
 
@@ -80,6 +84,7 @@ The socket messages carry the same information as the spec's contract under diff
 | `edith:state` | The HUD works it out from the `brain.*` events |
 | `edith:text_delta`, `edith:tool_use` | `brain.delta`, `brain.tool` |
 | `edith:complete` | `brain.result` or `brain.error` |
+| `protocol:confirmation_required`, `protocol:confirm` | `gate.pending`, `gate.answer` |
 
 - More than `ANTHROPIC_API_KEY` is stripped from the environment, because other variables also outrank the login.
 - The 120 second silence limit applies while Claude is answering. While a tool runs or waits for your confirmation it is 20 minutes, because tools print nothing.

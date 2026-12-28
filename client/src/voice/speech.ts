@@ -1,5 +1,8 @@
 /** E.D.I.T.H.'s own voice. All speech goes through speak(), so the listener knows when to ignore the microphone. */
 
+import { NATURAL_VOICES, type NaturalVoiceId, type SpeechStatus } from "@edith/shared/speech";
+import { onServerMessage, sendMessage } from "../lib/link";
+
 const STORAGE_KEY = "edith.voice";
 const BEST = [/\b(natural|neural)\b/i, /\b(premium|enhanced|siri)\b/i, /\b(samantha|ava|allison|serena|zira|aria|jenny|hazel|susan)\b/i];
 
@@ -21,6 +24,33 @@ export function isSpeaking(): boolean {
 export function onSpeakingChange(listener: Listener): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+const NATURAL = "natural:";
+let natural: SpeechStatus = { state: "absent", error: null };
+const naturalListeners = new Set<() => void>();
+onServerMessage((m) => {
+  if (m.type !== "speech.status") return;
+  const next = m.status as SpeechStatus;
+  // Asking for the download is asking for the voice, so switch to it when it arrives.
+  if (natural.state === "downloading" && next.state === "ready") saveVoice(NATURAL + NATURAL_VOICES[0].id);
+  natural = next;
+  naturalListeners.forEach((l) => l());
+});
+
+export const naturalStatus = () => natural;
+export function onNaturalChange(listener: () => void): () => void {
+  naturalListeners.add(listener);
+  return () => void naturalListeners.delete(listener);
+}
+export const downloadNatural = () => sendMessage({ type: "speech.download" });
+export const naturalKey = (id: NaturalVoiceId) => NATURAL + id;
+
+/** The natural voice to use, or null when the browser's own voices should speak. */
+export function pickNatural(saved: string | null, status: SpeechStatus = natural): NaturalVoiceId | null {
+  if (status.state !== "ready") return null;
+  if (saved && !saved.startsWith(NATURAL)) return null;
+  return (NATURAL_VOICES.find((v) => naturalKey(v.id) === saved) ?? NATURAL_VOICES[0]).id;
 }
 
 /** Voices that run on this machine. The others send the text to a server, so they are never offered. */
@@ -48,8 +78,64 @@ export function saveVoice(uri: string): void {
   localStorage.setItem(STORAGE_KEY, uri);
 }
 
-/** Resolves when the sentence has ended or was cut off. Resolves to false when no on-device voice exists. */
-export function speak(text: string): Promise<boolean> {
+/** Resolves when the audio has ended or was cut off. Resolves to false when no on-device voice exists. */
+export async function speak(text: string): Promise<boolean> {
+  const voice = pickNatural(savedVoice());
+  if (!voice || !text.trim()) return speakWithBrowser(text);
+  stopSpeaking();
+  const mine = ++run;
+  setSpeaking(true);
+  const fetchAudio = async (sentence: string) => {
+    const res = await fetch("/api/speech", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: sentence, voice }),
+    });
+    if (!res.ok) throw new Error(`Speech failed: ${res.status}`);
+    return res.blob();
+  };
+  // Asking for all sentences at once lets the next one be made while the first one plays.
+  const parts = sentences(text).map(fetchAudio);
+  for (const part of parts) part.catch(() => undefined);
+  let played = false;
+  try {
+    for (const part of parts) {
+      const audio = await part;
+      if (mine !== run) return true;
+      await play(audio);
+      if (mine !== run) return true;
+      played = true;
+    }
+  } catch {
+    if (mine !== run) return true;
+    setSpeaking(false);
+    // Half a sentence repeated in another voice would be odd, so fall back only if nothing was heard.
+    return played || speakWithBrowser(text);
+  }
+  setSpeaking(false);
+  return true;
+}
+
+export function sentences(text: string): string[] {
+  return (text.match(/.+?(?:[.!?]+(?=\s)|$)/gs) ?? []).flatMap((s) => s.trim().match(/.{1,500}(?:\s|$)|.{500}/gs) ?? []);
+}
+
+let player: HTMLAudioElement | null = null;
+let endPlayback: (() => void) | null = null;
+
+function play(audio: Blob): Promise<void> {
+  const url = URL.createObjectURL(audio);
+  const element = new Audio(url);
+  player = element;
+  return new Promise<void>((resolve, reject) => {
+    endPlayback = resolve;
+    element.onended = () => resolve();
+    element.onerror = () => reject(new Error("The audio could not be played."));
+    element.play().catch(reject);
+  }).finally(() => URL.revokeObjectURL(url));
+}
+
+function speakWithBrowser(text: string): Promise<boolean> {
   const voice = pickVoice(localVoices(), savedVoice());
   if (!voice || !text.trim()) return Promise.resolve(false);
   const mine = ++run;
@@ -79,6 +165,8 @@ export function speak(text: string): Promise<boolean> {
 export function stopSpeaking(): void {
   if (!speaking) return;
   run++;
-  speechSynthesis.cancel();
+  player?.pause();
+  endPlayback?.();
+  if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
   setSpeaking(false);
 }

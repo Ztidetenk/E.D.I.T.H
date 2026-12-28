@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VoiceListener, type ListenerState } from "./listener";
 import { checkSupport, createLocalRecognition, type Recognition } from "./onDevice";
 import { afterWakeWord, isStandDown } from "./phrases";
-import { pickVoice } from "./speech";
+import { pickNatural, pickVoice, sentences } from "./speech";
 
 class FakeRecognition extends EventTarget {
   static made: FakeRecognition[] = [];
@@ -197,5 +197,20 @@ describe("voice choice", () => {
     expect(pickVoice(voices)?.name).toBe("Ava (Premium)");
     expect(pickVoice(voices, "Fred")?.name).toBe("Fred");
     expect(pickVoice([v("Amélie", "fr-FR")])).toBeNull();
+  });
+
+  it("uses a natural voice once it is ready, unless a computer voice was saved", () => {
+    const ready = { state: "ready" } as const;
+    expect(pickNatural(null, ready)).toBe("velvet");
+    expect(pickNatural("natural:emma", ready)).toBe("emma");
+    expect(pickNatural("Microsoft Zira", ready)).toBeNull();
+    expect(pickNatural("natural:emma", { state: "loading" })).toBeNull();
+  });
+
+  it("splits a reply into sentences the server accepts, and loses nothing", () => {
+    expect(sentences("Scan complete. See app.ts for 3 faults! Proceed?")).toEqual(["Scan complete.", "See app.ts for 3 faults!", "Proceed?"]);
+    const long = "word ".repeat(300).trim();
+    expect(sentences(long).every((s) => s.length <= 501)).toBe(true);
+    expect(sentences(long).join("")).toBe(long);
   });
 });

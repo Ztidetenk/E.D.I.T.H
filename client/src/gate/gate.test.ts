@@ -8,14 +8,14 @@ const confirmation = (id: string, action = 'rm -rf build'): PendingConfirmation 
 });
 
 describe('matchGatePhrase', () => {
-  it.each(['Yes, execute', 'yes execute.', 'Execute', 'EDITH, execute', 'Hey Edith, yes, execute!'])('confirms: %s', (text) => {
+  it.each(['Yes, execute', 'yes execute.', 'Execute', 'EDITH, execute', 'Hey Edith, yes, execute!', 'Confirm', 'Yes, confirm.', 'EDITH, confirm'])('confirms: %s', (text) => {
     expect(matchGatePhrase(text)).toBe('confirm');
   });
   it.each(['Cancel', 'Abort', 'Cancel!', 'EDITH, abort', "Don't execute", 'Don\u2019t execute', 'No, execute nothing', 'do not execute', 'execute, no wait, cancel'])(
     'aborts: %s',
     (text) => expect(matchGatePhrase(text)).toBe('abort'),
   );
-  it.each(['', 'yes', 'okay', 'execute the tests', 'should I execute', 'executed', 'what does that do'])('ignores: %s', (text) => {
+  it.each(['', 'yes', 'okay', 'execute the tests', 'confirm the booking', 'confirmation required', 'should I execute', 'executed', 'what does that do'])('ignores: %s', (text) => {
     expect(matchGatePhrase(text)).toBeNull();
   });
   it('never takes her own question as a confirmation', () => {

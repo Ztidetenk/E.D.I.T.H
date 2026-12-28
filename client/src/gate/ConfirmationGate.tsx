@@ -77,7 +77,7 @@ function GateDialog({ confirmation, waitingCount, answer, listening }: DialogPro
           </button>
         </div>
         <footer className="gate__footer">
-          <span>{listening && 'Say “Execute” or “Abort”'}</span>
+          <span>{listening && 'Say “Confirm” or “Abort”'}</span>
           <span>
             {waitingCount > 1 && `${waitingCount - 1} more waiting · `}Aborts in {clock}
           </span>

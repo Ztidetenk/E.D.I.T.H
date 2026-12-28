@@ -43,7 +43,7 @@ export class ClaudeHookBridge {
   private readonly gate: ConfirmationGate;
   private readonly serverUrl: () => string;
 
-  /** `serverUrl` is this server as Claude reaches it, e.g. `http://127.0.0.1:8787`. */
+  /** `serverUrl` is this server as Claude reaches it, e.g. `http://127.0.0.1:3001`. */
   constructor(gate: ConfirmationGate, serverUrl: () => string) {
     this.gate = gate;
     this.serverUrl = serverUrl;
