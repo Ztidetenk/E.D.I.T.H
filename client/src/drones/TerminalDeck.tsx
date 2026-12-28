@@ -32,8 +32,8 @@ function DroneTerminal({ id, connected, visible }: { id: string; connected: bool
       if (m.type === "drone.replay" && m.id === id) {
         last = m.seq;
         replaying = true;
-        term.reset();
-        term.write(m.data, () => (replaying = false));
+        // Writes are queued, but reset() is not: called here, it would miss an earlier replay that still waits.
+        term.write(`\x1bc${m.data}`, () => (replaying = false));
       } else if (m.type === "drone.output" && m.id === id && m.seq > last) {
         last = m.seq;
         term.write(m.data);
