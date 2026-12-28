@@ -101,6 +101,9 @@ export const reticle = {
 
 let feedId = 0;
 export function pushFeed(kind: FeedItem["kind"], name: string, detail = "") {
+  const last = state.feed.at(-1);
+  // Saving the same file over and over is one line, not twenty.
+  if (kind === "file" && last?.kind === kind && last.name === name && last.detail === detail) return;
   const item = { id: ++feedId, at: Date.now(), kind, name, detail };
   setHud({ feed: [...state.feed, item].slice(-200) });
 }
