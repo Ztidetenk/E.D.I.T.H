@@ -29,6 +29,37 @@ On Windows, shell drones use PowerShell 7 when it is installed and Windows Power
 
 Claude drones ask the confirmation gate before risky commands. Shell drones do not: they are plain terminals.
 
+## Stark Protocols
+
+A protocol is a list of steps in `config/protocols.json`, started from the HUD or by saying "EDITH, initiate Repo Audit protocol". The file is created with four starters on the first start. It is yours to edit, git ignores it, and the HUD picks up changes at once.
+
+```json
+{
+  "id": "MORNING",
+  "name": "Morning",
+  "description": "Shown when you point at the button.",
+  "requireConfirmation": true,
+  "steps": [
+    { "command": "git fetch" },
+    { "drone": "claude", "cwd": "~/projects/app", "prompt": "Summarise what changed since yesterday." },
+    { "report": "system" }
+  ]
+}
+```
+
+- `command` runs in the system shell (PowerShell on Windows, `sh` elsewhere) in the working folder, for at most 10 minutes. Risky commands still ask on the confirmation gate. The output goes to the Intel Log.
+- `drone` deploys `claude` or `shell`. `cwd` is optional, and so is `prompt` for a Claude drone.
+- `prompt` sends a prompt to E.D.I.T.H. It has to be the last step, because the protocol ends once she starts on it.
+- `report: "system"` reads out load, login, drones and open directives, without using Claude.
+
+A protocol stops at the first step that fails. One with a mistake or an unknown setting is left out, and the HUD says why.
+
+## Directives
+
+The Directives panel shows the checklist in `directives.md` and the entries of `schedule.md`. Both come from the folder in `VAULT_PATH`, or from `sample-vault/`, which is created on the first start. Changes go both ways.
+
+A tick changes one character in the file. If the file was edited since the HUD last showed it, the tick follows the directive's text, and is refused if that text is gone or appears more than once.
+
 ## Voice
 
 Listening needs a browser that recognises speech on the device: desktop Chrome 139 or later, or desktop Firefox 160 or later. Edge works once it offers on-device recognition. Everywhere else, including the desktop overlay, listening stays off and the HUD says so. Speech never goes to a server, and only voices that run on your computer are offered for replies.
@@ -84,6 +115,9 @@ The socket messages carry the same information as the spec's contract under diff
 | `edith:state` | The HUD works it out from the `brain.*` events |
 | `edith:text_delta`, `edith:tool_use` | `brain.delta`, `brain.tool` |
 | `edith:complete` | `brain.result` or `brain.error` |
+| `protocol:trigger` | `protocol.trigger` with `id` |
+| `vault:toggle_directive` with `lineIndex` | `vault.toggle` with `line`, `text`, `rev` and `done`, so a changed file cannot tick the wrong line |
+| `vault:update` | `vault.update` |
 | `protocol:confirmation_required`, `protocol:confirm` | `gate.pending`, `gate.answer` |
 
 - More than `ANTHROPIC_API_KEY` is stripped from the environment, because other variables also outrank the login.

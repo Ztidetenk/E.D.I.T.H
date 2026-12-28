@@ -44,6 +44,14 @@ export interface DroneManagerOptions {
   terminals?: () => Promise<TerminalSupport>;
 }
 
+export interface DeployOptions {
+  cwd?: string;
+  cols?: number;
+  rows?: number;
+  /** A first message for a claude drone. */
+  prompt?: string;
+}
+
 /**
  * Owns the drone terminals. A drone belongs to the server and not to a browser tab, so it keeps running
  * when the page reloads. It ends when it is stopped, when its program exits, or when the server shuts down.
@@ -61,13 +69,18 @@ export class DroneManager extends EventEmitter<{ message: [DroneServerMessage] }
     this.setMaxListeners(0);
   }
 
+  /** Goes up each time the kill switch is used. */
+  get standDownCount(): number {
+    return this.standDowns;
+  }
+
   list(): DroneInfo[] {
     return [...this.drones.values()].map(({ id, name, kind, cwd, status, startedAt, exitCode, limited }) => ({
       id, name, kind, cwd, status, startedAt, exitCode, limited,
     }));
   }
 
-  async deploy(kind: DroneKind, opts: { cwd?: string; cols?: number; rows?: number } = {}): Promise<DroneInfo> {
+  async deploy(kind: DroneKind, opts: DeployOptions = {}): Promise<DroneInfo> {
     const before = this.standDowns;
     await this.options.prepare?.(kind);
     this.terminals ??= (this.options.terminals ?? loadTerminals)();
@@ -80,7 +93,7 @@ export class DroneManager extends EventEmitter<{ message: [DroneServerMessage] }
   private launch(
     terminals: TerminalSupport,
     kind: DroneKind,
-    opts: { cwd?: string; cols?: number; rows?: number },
+    opts: DeployOptions,
   ): DroneInfo {
     if (terminals.limited && kind === "claude") {
       throw new Error("Claude drones need a real terminal, and node-pty could not load on this computer. Run npm install again without --omit=optional.");
@@ -97,6 +110,8 @@ export class DroneManager extends EventEmitter<{ message: [DroneServerMessage] }
     const args = [...command.args, ...(extras.args ?? [])];
     // Claude's bare mode ignores the claude.ai login, so it must never be switched on from here.
     if (args.includes("--bare")) throw new Error("--bare is not allowed.");
+    // Added after the check above and behind "--", so the text is never read as an option.
+    if (opts.prompt && kind === "claude") args.push("--", opts.prompt);
     let pty: Terminal;
     try {
       pty = terminals.spawn(command.file, args, {

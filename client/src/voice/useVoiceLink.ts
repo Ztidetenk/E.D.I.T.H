@@ -3,6 +3,7 @@ import { standDown } from "../drones";
 import { gateVoiceLink } from "../gate";
 import { onServerMessage, submitCommand } from "../lib/link";
 import { hudLine } from "../lib/speech";
+import { runSpokenProtocol } from "../protocols";
 import { reticle, setCommand, setHud } from "../lib/store";
 import { isScan, scan } from "../vision";
 import { onSpeakingChange, speak, stopSpeaking } from "./speech";
@@ -30,6 +31,7 @@ export function useVoiceLink() {
   const [spoken, setSpoken] = useSaved("edith.voice.spoken", true);
   const voice = useVoice({
     onCommand: (text) => {
+      if (runSpokenProtocol(text)) return;
       if (isScan(text)) {
         // Goes out at once: it only looks, and what it looks at changes.
         const problem = scan();
@@ -73,7 +75,9 @@ export function useVoiceLink() {
     if (!spoken) return stopSpeaking();
     return onServerMessage((m) => {
       // With two HUD windows open, only the one in view speaks.
-      if (m.type !== "brain.result" || document.hidden) return;
+      if (document.hidden) return;
+      if (m.type === "protocol.finished" && typeof m.hud === "string") void speak(hudLine(m.hud));
+      if (m.type !== "brain.result") return;
       const { hud, text } = m as { hud?: string | null; text?: string };
       void speak(hudLine(hud ?? text ?? ""));
     });

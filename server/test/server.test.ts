@@ -38,7 +38,7 @@ afterEach(async () => {
 
 async function start(scenario = "ok", claudeBin = fake, modules: ServerModule[] = []) {
   process.env.FAKE_CLAUDE = scenario;
-  server = await startServer({ port, clientPort, operatorName: "Peter", workdir: dir, claudeBin }, modules);
+  server = await startServer({ port, clientPort, operatorName: "Peter", workdir: dir, claudeBin, vaultPath: dir, protocolsFile: path.join(dir, "protocols.json") }, modules);
   return connect();
 }
 
