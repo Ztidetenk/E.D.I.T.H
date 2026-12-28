@@ -36,6 +36,8 @@ export type BrainErrorCode =
   | "wrong_auth"
   /** The login works, but `claude -p` ignored it: this CLI version probably defaults to bare mode. */
   | "bare_mode"
+  /** Claude Code printed nothing for too long. */
+  | "timeout"
   | "failed";
 
 // HUD -> server
@@ -57,7 +59,7 @@ export interface VisionFrame {
   /** Base64, without the "data:...;base64," part. At most MAX_FRAME_LENGTH characters. */
   data: string;
 }
-/** Anthropic rejects larger images. A 1080p JPEG frame is far below this. */
+/** The spec asks for frames up to 1280 pixels wide, which stay far below this. */
 export const MAX_FRAME_LENGTH = 5_000_000;
 export interface BrainCancel {
   type: "brain.cancel";
@@ -129,6 +131,8 @@ export interface BrainResult {
   hud: string | null;
   /** The answer in Markdown, without the <hud> blocks. */
   text: string;
+  /** Tool calls that were refused because nobody could approve them. */
+  denied: { name: string; target: string }[];
   durationMs: number;
 }
 export interface BrainError {
