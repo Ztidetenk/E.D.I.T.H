@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import BlurText from "@/components/reactbits/BlurText";
 import ShinyText from "@/components/reactbits/ShinyText";
-import { hudLine } from "../lib/speech";
+import { spokenLine } from "../lib/speech";
 import { useHud, type Exchange } from "../lib/store";
 
 /** The line to show, or "" while there is not a whole one yet. */
@@ -9,7 +9,7 @@ function lineOf(e: Exchange): string {
   if (e.status === "error") return e.error ?? "The command failed.";
   if (e.status === "cancelled") return "Command stopped.";
   if (e.status === "running" && e.hud === null) return "";
-  return hudLine(e.hud ?? e.text);
+  return spokenLine(e);
 }
 
 /** E.D.I.T.H.'s latest line above the command bar. It leaves once there was time to read it. */
@@ -38,7 +38,7 @@ export function Subtitles() {
       className="caption glass glass-solid mx-auto w-fit max-w-[42rem] rounded-2xl px-5 py-2 text-center text-[0.9375rem] leading-snug text-optic"
     >
       {line ? (
-        <span className={`line-clamp-2 ${failed ? "text-crimson" : ""}`} title={line}>
+        <span className={`line-clamp-5 ${failed ? "text-crimson" : ""}`} title={line}>
           {still || failed ? (
             line
           ) : (

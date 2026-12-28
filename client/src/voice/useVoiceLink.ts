@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { standDown } from "../drones";
 import { gateVoiceLink } from "../gate";
 import { onServerMessage, submitCommand } from "../lib/link";
-import { hudLine } from "../lib/speech";
+import { spokenLine } from "../lib/speech";
 import { runSpokenProtocol } from "../protocols";
 import { reticle, setCommand, setHud } from "../lib/store";
 import { isScan, scan } from "../vision";
@@ -77,7 +77,7 @@ export function useVoiceLink() {
     if (!spoken) return stopSpeaking();
     const reply = new ReplyVoice();
     return onServerMessage((m) => {
-      const line = m.type === "protocol.finished" && typeof m.hud === "string" ? hudLine(m.hud) : reply.next(m);
+      const line = m.type === "protocol.finished" && typeof m.hud === "string" ? spokenLine({ hud: m.hud }) : reply.next(m);
       if (line && isSpeaker()) void speak(line);
     });
   }, [spoken]);

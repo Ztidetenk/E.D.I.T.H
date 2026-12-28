@@ -13,14 +13,18 @@ function firstSentences(text: string, max: number): string {
   return plain.split(/(?<=[.!?])\s+(?=[A-Z0-9"'])/).slice(0, max).join(" ");
 }
 
-/**
- * The short line E.D.I.T.H. shows (and later speaks). Uses the reply's <hud>
- * tag when there is one, otherwise the opening sentences of the reply.
- * Capped at 2 sentences, as CONTEXT.md 3.1 asks.
- */
-export function hudLine(reply: string, max = 2): string {
-  const tagged = [...reply.matchAll(HUD_TAG)].map((m) => m[1]).join(" ");
-  return firstSentences(tagged.trim() || stripHudTags(reply), max);
+/** A summary that Claude wrote for speaking may hold the key facts. An opening paragraph is only a guess at one. */
+const SUMMARY_SENTENCES = 4;
+const OPENING_SENTENCES = 2;
+
+/** The opening sentences of a reply that has no summary of its own. */
+export function hudLine(reply: string): string {
+  return firstSentences(stripHudTags(reply), OPENING_SENTENCES);
+}
+
+/** What E.D.I.T.H. shows and speaks: the reply's <hud> summary, or else how the reply opens. */
+export function spokenLine({ hud, text }: { hud?: string | null; text?: string }): string {
+  return hud ? firstSentences(hud, SUMMARY_SENTENCES) : hudLine(text ?? "");
 }
 
 /**
@@ -29,7 +33,7 @@ export function hudLine(reply: string, max = 2): string {
  */
 export function unspokenLine(reply: { hud?: string | null; text?: string }, spoken: string): string {
   if (spoken && reply.hud?.endsWith(spoken)) return "";
-  return hudLine(reply.hud ?? reply.text ?? "");
+  return spokenLine(reply);
 }
 
 /** The full reply for the Intel Log, without the <hud> markup itself. */
