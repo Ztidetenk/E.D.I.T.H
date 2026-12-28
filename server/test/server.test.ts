@@ -1,0 +1,188 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { request } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { WebSocket } from "ws";
+import type { CoreServerMessage } from "@edith/shared/protocol";
+import { type RunningServer, startServer } from "../src/server.ts";
+
+const fake = fileURLToPath(new URL("./fixtures/fake-claude.js", import.meta.url));
+const SESSION = "22222222-2222-4222-8222-222222222222";
+const port = 18787;
+const clientPort = 15173;
+const origin = `http://127.0.0.1:${clientPort}`;
+
+let dir: string;
+let server: RunningServer | null = null;
+
+beforeEach(() => {
+  dir = mkdtempSync(path.join(tmpdir(), "edith-"));
+  process.env.FAKE_CLAUDE_LOG = path.join(dir, "log");
+});
+afterEach(async () => {
+  await server?.close();
+  server = null;
+  for (const name of ["FAKE_CLAUDE", "FAKE_CLAUDE_LOG", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK"]) {
+    delete process.env[name];
+  }
+  rmSync(dir, { recursive: true, force: true });
+});
+
+async function start(scenario = "ok", claudeBin = fake) {
+  process.env.FAKE_CLAUDE = scenario;
+  server = await startServer({ port, clientPort, operatorName: "Peter", workdir: dir, claudeBin }, []);
+  return connect();
+}
+
+async function connect() {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { origin });
+  const received: CoreServerMessage[] = [];
+  let wake = () => {};
+  ws.on("message", (data) => {
+    received.push(JSON.parse(data.toString()));
+    wake();
+  });
+  await new Promise((resolve, reject) => ws.once("open", resolve).once("error", reject));
+  return {
+    received,
+    send: (message: unknown) => ws.send(JSON.stringify(message)),
+    async until<T extends CoreServerMessage>(match: (m: CoreServerMessage) => m is T): Promise<T> {
+      for (;;) {
+        const found = received.find(match);
+        if (found) return found;
+        await new Promise<void>((resolve) => (wake = resolve));
+      }
+    },
+  };
+}
+
+type Of<K extends CoreServerMessage["type"]> = Extract<CoreServerMessage, { type: K }>;
+const is =
+  <K extends CoreServerMessage["type"]>(type: K) =>
+  (m: CoreServerMessage): m is Of<K> =>
+    m.type === type;
+const spawned = () => JSON.parse(readFileSync(process.env.FAKE_CLAUDE_LOG!, "utf8").trim().split("\n").at(-1)!);
+
+test("streams a prompt back over the WebSocket", async () => {
+  const hud = await start();
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "scan this" });
+  const result = await hud.until(is("brain.result"));
+
+  expect(result).toMatchObject({ requestId: "r1", hud: "Scan complete.", text: "You said scan this" });
+  const types = hud.received.map((m) => m.type).filter((type) => type.startsWith("brain."));
+  expect(types).toEqual([
+    "brain.start", "brain.session", "brain.tool", "brain.toolResult",
+    "brain.delta", "brain.delta", "brain.delta", "brain.result",
+  ]);
+  expect(hud.received.find(is("brain.tool"))).toMatchObject({ name: "Read", target: "a.txt" });
+});
+
+test("never passes --bare, and keeps the prompt and credentials out", async () => {
+  process.env.ANTHROPIC_API_KEY = "sk-secret";
+  process.env.CLAUDE_CODE_USE_BEDROCK = "1";
+  const hud = await start();
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "scan this" });
+  await hud.until(is("brain.result"));
+
+  const { args, env } = spawned();
+  expect(args).not.toContain("--bare");
+  expect(args).not.toContain("scan this");
+  expect(env).not.toHaveProperty("ANTHROPIC_API_KEY");
+  expect(env).not.toHaveProperty("CLAUDE_CODE_USE_BEDROCK");
+});
+
+test("opts out of bare mode when the CLI offers a way", async () => {
+  const hud = await start("no-bare");
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "hi" });
+  await hud.until(is("brain.result"));
+  expect(spawned().args).toContain("--no-bare");
+});
+
+test("resumes a session and continues the latest one", async () => {
+  const hud = await start();
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "hi", sessionId: SESSION, continueLatest: true });
+  expect((await hud.until(is("brain.result"))).sessionId).toBe(SESSION);
+  expect(spawned().args.slice(-2)).toEqual(["--resume", SESSION]);
+
+  hud.received.length = 0;
+  hud.send({ type: "brain.prompt", requestId: "r2", text: "hi", continueLatest: true });
+  await hud.until(is("brain.result"));
+  expect(spawned().args.at(-1)).toBe("--continue");
+});
+
+test("rejects a session id that is really an option", async () => {
+  const hud = await start();
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "hi", sessionId: "--bare" });
+  expect((await hud.until(is("brain.error"))).code).toBe("bad_request");
+});
+
+test("reports a logged-out CLI and refuses prompts", async () => {
+  const hud = await start("logged-out");
+  const { status } = await hud.until(
+    (m): m is Of<"hello" | "status"> => "status" in m && m.status.state === "logged_out",
+  );
+  expect(status.banner).toContain("RUN 'claude' IN TERMINAL");
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "hi" });
+  expect((await hud.until(is("brain.error"))).code).toBe("not_ready");
+});
+
+test("reports a missing CLI", async () => {
+  const hud = await start("ok", path.join(dir, "nothing"));
+  // The check can finish before this HUD connects, so the state may already be in "hello".
+  await hud.until((m): m is Of<"hello" | "status"> => "status" in m && m.status.state === "cli_missing");
+});
+
+test("stops a run that would use an API key", async () => {
+  const hud = await start("api-key");
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "hi" });
+  expect((await hud.until(is("brain.error"))).code).toBe("wrong_auth");
+});
+
+test("explains a login that claude -p ignores", async () => {
+  const hud = await start("rejected");
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "hi" });
+  expect((await hud.until(is("brain.error"))).code).toBe("bare_mode");
+});
+
+test("runs one command at a time and cancels it", async () => {
+  const hud = await start("hang");
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "hi" });
+  await hud.until(is("brain.session"));
+  hud.send({ type: "brain.prompt", requestId: "r2", text: "hi" });
+  expect(await hud.until(is("brain.error"))).toMatchObject({ requestId: "r2", code: "busy" });
+
+  hud.received.length = 0;
+  hud.send({ type: "brain.cancel", requestId: "r1" });
+  expect(await hud.until(is("brain.error"))).toMatchObject({ requestId: "r1", code: "cancelled" });
+});
+
+test("only lets the HUD page connect", async () => {
+  await start();
+  const open = (options: object) =>
+    new Promise((resolve) => {
+      new WebSocket(`ws://127.0.0.1:${port}/ws`, options)
+        .once("open", () => resolve("open"))
+        .once("error", () => resolve("refused"));
+    });
+  expect(await open({ origin: "https://evil.example" })).toBe("refused");
+  expect(await open({})).toBe("refused");
+  expect(await open({ origin, headers: { host: "evil.example" } })).toBe("refused");
+});
+
+test("only answers requests for this machine", async () => {
+  await start();
+  const get = (headers: Record<string, string>) =>
+    new Promise((resolve, reject) => {
+      request({ host: "127.0.0.1", port, path: "/api/status", headers }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      })
+        .on("error", reject)
+        .end();
+    });
+  expect(await get({})).toBe(200);
+  expect(await get({ host: "evil.example" })).toBe(403);
+  expect(await get({ origin: "https://evil.example" })).toBe(403);
+});
