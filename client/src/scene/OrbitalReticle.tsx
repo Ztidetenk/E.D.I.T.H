@@ -270,6 +270,17 @@ const RINGS = [
   { radius: 1.46, tilt: 1.28, lean: 0.06, color: S_OPTIC, pace: 0.2, satellites: [0, 3.6] },
 ];
 
+/** Where an element sits once its entrance animation is over. */
+function restingBox(el: HTMLElement) {
+  let x = 0;
+  let y = 0;
+  for (let at: HTMLElement | null = el; at; at = at.offsetParent as HTMLElement | null) {
+    x += at.offsetLeft;
+    y += at.offsetTop;
+  }
+  return { x, y, width: el.offsetWidth, height: el.offsetHeight };
+}
+
 function savedDetail(): number {
   try {
     const level = Number(localStorage.getItem(DETAIL_KEY));
@@ -413,7 +424,8 @@ function start(host: HTMLElement): () => void {
     if (!w || !h) return;
     // The core fits the open part of the center stage, and the canvas fits the core.
     const box = host.getBoundingClientRect();
-    const stage = document.querySelector("[data-core]")?.getBoundingClientRect() ?? box;
+    const open = document.querySelector<HTMLElement>("[data-core]");
+    const stage = open ? restingBox(open) : box;
     const room = Math.max(40, Math.min(stage.width / 3.1, stage.height / 2.3));
     const width = Math.round(room * REACH.x);
     const height = Math.round(room * REACH.y);

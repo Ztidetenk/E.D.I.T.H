@@ -49,7 +49,8 @@ export function App() {
                 <div data-core className="min-h-0 flex-1" />
                 <div data-stage-floor className="z-10 flex flex-col items-center">
                   {orbital ? <CoreFooter /> : <VisionControlSlot />}
-                  <div className="flex min-h-[5rem] w-full items-center justify-center py-2.5">
+                  {/* A fixed height, so that a long line does not resize the core. */}
+                  <div className="flex h-20 w-full shrink-0 items-center justify-center">
                     <Subtitles />
                   </div>
                 </div>

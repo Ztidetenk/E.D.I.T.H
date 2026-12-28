@@ -35,7 +35,7 @@ export function Subtitles() {
     <div
       role="status"
       data-faded={faded}
-      className="caption glass glass-solid mx-auto w-fit max-w-[42rem] rounded-2xl px-5 py-2 text-center text-[0.9375rem] leading-snug text-optic"
+      className="caption glass glass-solid mx-auto w-fit max-w-[62rem] rounded-2xl px-5 py-2 text-center text-balance text-[0.9375rem] leading-snug text-optic"
     >
       {line ? (
         <span className={`line-clamp-5 ${failed ? "text-crimson" : ""}`} title={line}>
