@@ -1,9 +1,10 @@
 import { motion } from "motion/react";
 import { Contrast, Crosshair, Gauge, Globe2, MonitorUp, ScanFace, Waves } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import Counter from "@/components/reactbits/Counter";
 import { flip, glassOpacity, pillOf, setHud, setOpacity, useHud, type Mode, type Pill } from "../lib/store";
-import { Decrypt } from "./ui";
+import { AllowedControl } from "../gate";
+import { Decrypt, Popover } from "./ui";
 
 export const PILL_COLOR: Record<Pill, string> = {
   CONNECTING: "text-slate-400",
@@ -75,40 +76,25 @@ function Clock() {
 }
 
 function GlassControl() {
-  const [open, setOpen] = useState(false);
   const opacity = useHud(glassOpacity);
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
-    addEventListener("pointerdown", away, true);
-    return () => removeEventListener("pointerdown", away, true);
-  }, [open]);
   return (
-    <div ref={root} className="relative" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
-      <button type="button" className="icon-btn" aria-expanded={open} aria-label="Glass opacity" title="Glass opacity" onClick={() => setOpen(!open)}>
-        <Contrast />
-      </button>
-      {open && (
-        <div className="menu glass glass-solid absolute top-full right-0 z-50 mt-2 w-52 px-3.5 py-3">
-          <p className="mb-1.5 flex justify-between">
-            <span className="micro">Glass</span>
-            <span className="meta">{Math.round(opacity * 100)}%</span>
-          </p>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={opacity}
-            onChange={(e) => setOpacity(Number(e.target.value))}
-            className="slider"
-            style={{ "--at": `${opacity * 100}%` } as CSSProperties}
-            aria-label="HUD glass opacity"
-          />
-        </div>
-      )}
-    </div>
+    <Popover label="Glass opacity" icon={Contrast} className="w-52 px-3.5 py-3">
+      <p className="mb-1.5 flex justify-between">
+        <span className="micro">Glass</span>
+        <span className="meta">{Math.round(opacity * 100)}%</span>
+      </p>
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.01}
+        value={opacity}
+        onChange={(e) => setOpacity(Number(e.target.value))}
+        className="slider"
+        style={{ "--at": `${opacity * 100}%` } as CSSProperties}
+        aria-label="HUD glass opacity"
+      />
+    </Popover>
   );
 }
 
@@ -126,7 +112,7 @@ export function TopBar() {
       <div className="flex min-w-0 items-center gap-5">
         <h1 className="hero flex items-baseline gap-2 text-xl leading-none font-bold tracking-[0.2em]">
           E.D.I.T.H.
-          <span className="font-data text-[0.625rem] font-normal tracking-[0.1em] text-slate-500 [text-shadow:none]">/ V2</span>
+          <span className="font-data text-[0.625rem] font-normal tracking-[0.1em] whitespace-nowrap text-slate-500 [text-shadow:none] max-[90rem]:hidden">/ V2</span>
         </h1>
         <div className={`flex items-center gap-2 ${PILL_COLOR[pill]}`} role="status">
           <span className={`led ${live ? "led-live" : ""}`} />
@@ -204,6 +190,7 @@ export function TopBar() {
           >
             <Gauge />
           </button>
+          <AllowedControl />
           <GlassControl />
         </div>
       </div>

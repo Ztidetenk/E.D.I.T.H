@@ -15,6 +15,8 @@ export interface Config {
   vaultPath: string;
   /** The list of Stark Protocols. */
   protocolsFile: string;
+  /** What the operator always allows. Defaults to .edith/allowed.json in the home folder. */
+  allowedFile?: string;
 }
 
 export function loadConfig(): Config {

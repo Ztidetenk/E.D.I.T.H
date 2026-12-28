@@ -41,6 +41,7 @@ export function systemPrompt(operatorName: string): string {
     "When sources disagree, lead with the best and most recent figures and put the doubt in a few words at the end. Never open with what you could not confirm.",
     "After it, give the full technical details, code or file diffs in clean Markdown for the Intel Log.",
     "If you need a tool first, say so in one short <hud> line before calling it, such as <hud>Searching.</hud>, so the operator is not left waiting in silence. The answer after it still starts with its own <hud> summary.",
+    "When a tool call needs approval, the HUD asks the operator while the call waits. Just make the call: do not ask for approval in your reply. If it is refused, carry on with what you can and say what is missing.",
     // Each search is a model run of its own and takes about as long as the rest of the answer.
     "Match the effort to the question. For a simple lookup, such as standings, a score or a price, search once with a precise query, then answer from what came back and say what is missing. Search again only if the question is still unanswered. If you need several searches, start them all in the same turn.",
   ].join("\n");
@@ -77,7 +78,7 @@ interface Started {
 const QUICK_ARGS = [
   "--strict-mcp-config",
   "--tools",
-  "Bash,PowerShell,Read,Edit,Write,Glob,Grep,WebSearch",
+  "Bash,PowerShell,Read,Edit,Write,Glob,Grep,WebSearch,WebFetch",
 ];
 /** Tiers that keep a started process ready. HEAVY would hold all MCP servers open, and takes longer anyway. */
 const SPARE_TIERS: Tier[] = ["FAST", "SEARCH"];
@@ -266,11 +267,11 @@ export class EdithBrain {
       model,
       "--effort",
       effort,
-      // Edits run without asking. Anything else that needs approval is still denied.
+      // Edits in the working folder run without asking. The gate asks the operator about anything else.
       "--permission-mode",
       "acceptEdits",
-      // Nobody can answer a permission prompt here, so searches would always be refused. WebFetch stays
-      // out: a page can carry instructions for Claude, and an address can carry the operator's data away.
+      // WebFetch stays out, so the operator is asked each time: a page can carry instructions for Claude,
+      // and an address can carry the operator's data away.
       "--allowed-tools",
       "WebSearch",
       "--append-system-prompt",

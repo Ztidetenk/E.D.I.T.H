@@ -26,7 +26,7 @@ test("a run moves the state pill and ends with the server's text", () => {
   expect(pill()).toBe("ONLINE");
   expect(last()).toMatchObject({ hud: "Done.", text: "Full", status: "done" });
   expect(getHud().sessionId).toBe("s1");
-  expect(getHud().feed.at(-1)).toMatchObject({ kind: "error", name: "Bash refused", detail: "rm x" });
+  expect(getHud().feed.at(-1)).toMatchObject({ kind: "error", name: "Bash not allowed", detail: "rm x" });
 });
 
 test("a busy rejection leaves the first run going", () => {

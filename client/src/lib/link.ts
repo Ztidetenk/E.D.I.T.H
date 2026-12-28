@@ -106,7 +106,7 @@ export function apply(msg: ServerMessage) {
       break;
     case "brain.result":
       patchExchange(msg.requestId, (e) => ({ status: "done", denied: msg.denied, hud: msg.hud, text: msg.text || (msg.hud ? "" : e.text) }));
-      for (const { name, target } of msg.denied) pushFeed("error", `${name} refused`, target);
+      for (const { name, target } of msg.denied) pushFeed("error", `${name} not allowed`, target);
       setHud({ sessionId: msg.sessionId });
       endRun();
       break;

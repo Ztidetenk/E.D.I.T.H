@@ -62,7 +62,7 @@ function Entry({ e }: { e: Exchange }) {
       </div>
       {!!e.denied?.length && (
         <div className="mt-2 text-amber">
-          <p>Refused, because nobody could approve {e.denied.length === 1 ? "it" : "them"}:</p>
+          <p>Not allowed, so it did not run:</p>
           <ul className="font-data text-xs">
             {e.denied.map((d, i) => (
               <li key={i} className="break-all">
