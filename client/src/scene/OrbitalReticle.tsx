@@ -14,6 +14,7 @@ const screen = (c: THREE.Color) => c.clone().convertLinearToSRGB();
 const S_CYAN = screen(CYAN);
 const S_TEAL = screen(TEAL);
 const S_OPTIC = screen(OPTIC);
+const S_CRIMSON = screen(CRIMSON);
 
 const PARTICLES = 3900;
 const NODES = 720;
@@ -156,6 +157,26 @@ const ringFragment = /* glsl */ `
   }
 `;
 
+/** A glow that always faces the viewer. One texture read, as these cover the most pixels. */
+const glowVertex = /* glsl */ `
+  varying vec2 vAt;
+  void main() {
+    vAt = position.xy + 0.5;
+    vec4 view = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+    view.xy += position.xy * length(modelMatrix[0].xyz);
+    gl_Position = projectionMatrix * view;
+  }
+`;
+const glowFragment = /* glsl */ `
+  uniform sampler2D uGlow;
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying vec2 vAt;
+  void main() {
+    gl_FragColor = vec4(uColor, texture2D(uGlow, vAt).a * uOpacity);
+  }
+`;
+
 /** Repeatable randomness, so that the core looks the same on every visit. */
 function seeded(seed: number) {
   return () => {
@@ -288,7 +309,7 @@ function start(host: HTMLElement): () => void {
     uScale: { value: 1 },
     uGain: { value: 1 },
     uGlow: { value: glow },
-    uTint: { value: screen(CRIMSON) },
+    uTint: { value: S_CRIMSON.clone() },
     uTintMix: { value: 0 },
   };
   const additive = { transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending };
@@ -305,14 +326,20 @@ function start(host: HTMLElement): () => void {
   );
   core.add(web, particles);
 
+  const quad = new THREE.PlaneGeometry(1, 1);
   const sprite = (color: THREE.Color, size: number, opacity: number) => {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: color.clone(), opacity, ...additive }));
-    s.scale.setScalar(size);
-    return s;
+    const uniforms = { uGlow: shared.uGlow, uColor: { value: color.clone() }, uOpacity: { value: opacity } };
+    const mesh = new THREE.Mesh(
+      quad,
+      new THREE.ShaderMaterial({ ...additive, uniforms, vertexShader: glowVertex, fragmentShader: glowFragment }),
+    );
+    mesh.scale.setScalar(size);
+    mesh.frustumCulled = false;
+    return { mesh, uniforms };
   };
   // Light held inside the core, and the air glowing around it.
-  const aura = sprite(CYAN, 3.2, 0.2);
-  const heart = sprite(OPTIC, HEART, 0.3);
+  const aura = sprite(S_CYAN, 3.2, 0.2);
+  const heart = sprite(S_OPTIC, HEART, 0.3);
 
   const rings = RINGS.map(({ radius, tilt, lean, color, pace, satellites }) => {
     const uniforms = {
@@ -336,8 +363,8 @@ function start(host: HTMLElement): () => void {
     );
     ring.rotation.set(tilt, 0, lean, "ZXY");
     const moons = satellites.map((offset, i) => {
-      const moon = sprite(i ? CYAN : WHITE, i ? 0.035 : 0.07, i ? 0.7 : 1);
-      ring.add(moon);
+      const moon = sprite(i ? S_CYAN : WHITE, i ? 0.035 : 0.07, i ? 0.7 : 1);
+      ring.add(moon.mesh);
       return { moon, offset };
     });
     return { ring, uniforms, moons, pace, radius, tilt, lean };
@@ -372,7 +399,7 @@ function start(host: HTMLElement): () => void {
   dust.frustumCulled = particles.frustumCulled = web.frustumCulled = false;
 
   const world = new THREE.Group();
-  world.add(aura, heart, core, ...rings.map((r) => r.ring));
+  world.add(aura.mesh, heart.mesh, core, ...rings.map((r) => r.ring));
   scene.add(dust, world);
 
   const pacer = new Pacer(savedDetail());
@@ -494,17 +521,17 @@ function start(host: HTMLElement): () => void {
       ring.scale.setScalar(grown + shared.uLevel.value * 0.06);
       for (const { moon, offset } of moons) {
         const a = uniforms.uHead.value - offset * Math.sign(own);
-        moon.position.set(Math.cos(a) * radius, Math.sin(a) * radius, 0);
-        moon.material.opacity = strength * (offset ? 0.6 : 1);
-        if (offset) moon.material.color.lerpColors(CYAN, CRIMSON, shared.uTintMix.value);
+        moon.mesh.position.set(Math.cos(a) * radius, Math.sin(a) * radius, 0);
+        moon.uniforms.uOpacity.value = strength * (offset ? 0.6 : 1);
+        if (offset) moon.uniforms.uColor.value.lerpColors(S_CYAN, S_CRIMSON, shared.uTintMix.value);
       }
     }
     const lively = shared.uLevel.value * 0.5 + shared.uVoice.value * 0.35 + reticle.pulse * 0.12;
-    aura.material.opacity = strength * (0.2 + work * 0.07 + lively * 0.2 + shared.uBreath.value);
-    heart.material.opacity = strength * (0.26 + work * 0.14 + lively * 0.4);
-    heart.scale.setScalar((HEART + lively * 0.35) * grown);
-    aura.material.color.lerpColors(CYAN, CRIMSON, shared.uTintMix.value);
-    heart.material.color.lerpColors(OPTIC, CRIMSON, shared.uTintMix.value * 0.8);
+    aura.uniforms.uOpacity.value = strength * (0.2 + work * 0.07 + lively * 0.2 + shared.uBreath.value);
+    heart.uniforms.uOpacity.value = strength * (0.26 + work * 0.14 + lively * 0.4);
+    heart.mesh.scale.setScalar((HEART + lively * 0.35) * grown);
+    aura.uniforms.uColor.value.lerpColors(S_CYAN, S_CRIMSON, shared.uTintMix.value);
+    heart.uniforms.uColor.value.lerpColors(S_OPTIC, S_CRIMSON, shared.uTintMix.value * 0.8);
 
     renderer.render(scene, camera);
   });
