@@ -29,7 +29,8 @@ afterEach(async () => {
   for (const name of ["FAKE_CLAUDE", "FAKE_CLAUDE_LOG", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK"]) {
     delete process.env[name];
   }
-  rmSync(dir, { recursive: true, force: true });
+  // Windows locks the folder until a child that was working in it has fully exited.
+  rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
 async function start(scenario = "ok", claudeBin = fake, modules: ServerModule[] = []) {
