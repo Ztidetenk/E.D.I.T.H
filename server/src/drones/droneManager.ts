@@ -2,9 +2,9 @@ import { EventEmitter } from "node:events";
 import { statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn, type IPty } from "@lydell/node-pty";
 import type { LaunchCommand } from "./launch.ts";
 import { killTree, killTreesNow } from "./processTree.ts";
+import { loadTerminals, type Terminal, type TerminalSupport } from "./terminal.ts";
 import type { DroneInfo, DroneKind, DroneServerMessage, DroneStatus } from "@edith/shared/drones";
 
 const SCROLLBACK_CHARS = 400_000;
@@ -21,7 +21,8 @@ interface Drone {
   status: DroneStatus;
   startedAt: number;
   exitCode: number | null;
-  pty: IPty;
+  limited: boolean;
+  pty: Terminal;
   chunks: string[];
   chars: number;
   seq: number;
@@ -40,6 +41,7 @@ export interface DroneManagerOptions {
   /** What to add for one process. The confirmation gate comes in here. `label` is "DRONE-01". */
   extras?: (kind: DroneKind, label: string) => { args?: string[]; env?: NodeJS.ProcessEnv; onExit?: () => void };
   maxDrones?: number;
+  terminals?: () => Promise<TerminalSupport>;
 }
 
 /**
@@ -50,6 +52,7 @@ export class DroneManager extends EventEmitter<{ message: [DroneServerMessage] }
   private readonly drones = new Map<string, Drone>();
   private readonly options: DroneManagerOptions;
   private nextNumber = 1;
+  private terminals: Promise<TerminalSupport> | undefined;
   private standDowns = 0;
 
   constructor(options: DroneManagerOptions) {
@@ -59,20 +62,29 @@ export class DroneManager extends EventEmitter<{ message: [DroneServerMessage] }
   }
 
   list(): DroneInfo[] {
-    return [...this.drones.values()].map(({ id, name, kind, cwd, status, startedAt, exitCode }) => ({
-      id, name, kind, cwd, status, startedAt, exitCode,
+    return [...this.drones.values()].map(({ id, name, kind, cwd, status, startedAt, exitCode, limited }) => ({
+      id, name, kind, cwd, status, startedAt, exitCode, limited,
     }));
   }
 
   async deploy(kind: DroneKind, opts: { cwd?: string; cols?: number; rows?: number } = {}): Promise<DroneInfo> {
     const before = this.standDowns;
     await this.options.prepare?.(kind);
+    this.terminals ??= (this.options.terminals ?? loadTerminals)();
+    const terminals = await this.terminals;
     // A drone that was still being prepared must not appear after the kill switch.
     if (before !== this.standDowns) throw new Error("Deployment cancelled: the drones were stood down.");
-    return this.launch(kind, opts);
+    return this.launch(terminals, kind, opts);
   }
 
-  private launch(kind: DroneKind, opts: { cwd?: string; cols?: number; rows?: number }): DroneInfo {
+  private launch(
+    terminals: TerminalSupport,
+    kind: DroneKind,
+    opts: { cwd?: string; cols?: number; rows?: number },
+  ): DroneInfo {
+    if (terminals.limited && kind === "claude") {
+      throw new Error("Claude drones need a real terminal, and node-pty could not load on this computer. Run npm install again without --omit=optional.");
+    }
     const live = [...this.drones.values()].filter((d) => d.status !== "offline").length;
     const max = this.options.maxDrones ?? 8;
     if (live >= max) throw new Error(`${max} drones are already deployed. Stop one first.`);
@@ -85,10 +97,9 @@ export class DroneManager extends EventEmitter<{ message: [DroneServerMessage] }
     const args = [...command.args, ...(extras.args ?? [])];
     // Claude's bare mode ignores the claude.ai login, so it must never be switched on from here.
     if (args.includes("--bare")) throw new Error("--bare is not allowed.");
-    let pty: IPty;
+    let pty: Terminal;
     try {
-      pty = spawn(command.file, args, {
-        name: "xterm-256color",
+      pty = terminals.spawn(command.file, args, {
         cols: opts.cols ?? 100,
         rows: opts.rows ?? 30,
         cwd,
@@ -108,6 +119,7 @@ export class DroneManager extends EventEmitter<{ message: [DroneServerMessage] }
       status: "online",
       startedAt: Date.now(),
       exitCode: null,
+      limited: terminals.limited,
       pty,
       chunks: [],
       chars: 0,
@@ -138,12 +150,12 @@ export class DroneManager extends EventEmitter<{ message: [DroneServerMessage] }
 
   write(id: string, data: string): void {
     const d = this.get(id);
-    if (d.status === "online" || d.status === "idle") d.pty.write(data);
+    ifRunning(d, () => d.pty.write(data));
   }
 
   resize(id: string, cols: number, rows: number): void {
     const d = this.get(id);
-    if (d.status === "online" || d.status === "idle") d.pty.resize(cols, rows);
+    ifRunning(d, () => d.pty.resize(cols, rows));
   }
 
   /** Resolves to true once the process has ended. */
@@ -230,6 +242,16 @@ export class DroneManager extends EventEmitter<{ message: [DroneServerMessage] }
     const d = this.drones.get(id);
     if (!d) throw new Error(`There is no drone called ${id}.`);
     return d;
+  }
+}
+
+/** On Windows, node-pty throws when a late resize reaches a terminal that has just ended. */
+function ifRunning(d: Drone, action: () => void): void {
+  if (d.status === "offline" || d.status === "stopping") return;
+  try {
+    action();
+  } catch {
+    // It ended between the check and the call. onExit reports that.
   }
 }
 

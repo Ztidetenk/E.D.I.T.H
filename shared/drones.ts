@@ -19,6 +19,8 @@ export interface DroneInfo {
   status: DroneStatus;
   startedAt: number;
   exitCode: number | null;
+  /** True when this machine could not load real terminals, so the drone takes one line at a time. */
+  limited: boolean;
 }
 
 export type DroneClientMessage =

@@ -110,6 +110,11 @@ export function TerminalDeck() {
           </div>
         ))}
       </div>
+      {drones.some((d) => d.id === selected && d.limited) && (
+        <p role="status" className="border-b border-amber/60 px-3 py-1 text-sm text-amber">
+          Simple terminal: full terminals could not load on this computer, so full-screen programs do not work here.
+        </p>
+      )}
       <div className="relative min-h-0 flex-1">
         {drones.map((d) => (
           <DroneTerminal key={d.id} id={d.id} connected={connected} visible={d.id === selected} />

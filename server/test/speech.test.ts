@@ -68,6 +68,10 @@ it("speaks one sentence at a time, and goes on after a failure", async () => {
   expect(results.map((r) => r.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
 });
 
+it("can load the native speech engine on this system", async () => {
+  await expect(import("onnxruntime-node")).resolves.toHaveProperty("InferenceSession");
+}, 30_000);
+
 it("has a recipe for each voice, with weights that add up to one", () => {
   for (const { id } of NATURAL_VOICES) {
     expect(Object.values(RECIPES[id].mix).reduce((a, b) => a + b)).toBeCloseTo(1);
