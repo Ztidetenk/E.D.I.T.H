@@ -86,7 +86,7 @@ export async function checkSupport(lang: string, scope: object = globalThis): Pr
   }
   if (result === "available") return { state: "ready" };
   if (result === "downloadable" || result === "downloading") {
-    return { state: "download", message: `Speech recognition for ${lang} needs a one-time download. After that it runs on this device.` };
+    return { state: "download", message: `Listening needs a one-time speech download. After that it runs on this device.` };
   }
   return {
     state: "unsupported",
