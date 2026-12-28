@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VoiceListener, type ListenerState } from "./listener";
 import { checkSupport, createLocalRecognition, type Recognition } from "./onDevice";
 import { afterWakeWord, isStandDown } from "./phrases";
-import { pickNatural, pickVoice, sentences } from "./speech";
+import { pickNatural, pickVoice, sentences, speechParts } from "./speech";
 
 class FakeRecognition extends EventTarget {
   static made: FakeRecognition[] = [];
@@ -205,6 +205,17 @@ describe("voice choice", () => {
     expect(pickNatural("natural:emma", ready)).toBe("emma");
     expect(pickNatural("Microsoft Zira", ready)).toBeNull();
     expect(pickNatural("natural:emma", { state: "loading" })).toBeNull();
+  });
+
+  it("starts a long first sentence at a comma, without chopping numbers or short pieces", () => {
+    expect(speechParts("Barcelona lead La Liga on 51 points from 18 matches, eight clear of Real Madrid. Only the top three could be confirmed.")).toEqual([
+      "Barcelona lead La Liga on 51 points from 18 matches,",
+      "eight clear of Real Madrid.",
+      "Only the top three could be confirmed.",
+    ]);
+    expect(speechParts("Searching.")).toEqual(["Searching."]);
+    const whole = "Yes, the build used 1,250 modules and finished without any warnings.";
+    expect(speechParts(whole)).toEqual([whole]);
   });
 
   it("splits a reply into sentences the server accepts, and loses nothing", () => {

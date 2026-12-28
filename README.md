@@ -66,6 +66,8 @@ Listening needs a browser that recognises speech on the device: desktop Chrome 1
 
 "Get natural voices" downloads [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) once (about 330 MB, Apache 2.0) from Hugging Face into `.edith/voice`. After that the server makes the speech itself and works offline. Velvet is the default. Delete that folder to remove the voices.
 
+The Intel Wire shows a Voice entry for each spoken line, with the time to the first sound, or the reason when she could not speak. With several HUD windows open, the one you looked at last speaks, even while it is hidden.
+
 Say "EDITH" and a command, or hold Alt+Space, the voice button or the microphone in the command bar. A short tap on either button turns the wake word on or off. The command lands in the command bar for you to check, unless you turn on "Auto-send". "EDITH, stand down all drones" always works at once. The microphone is ignored while E.D.I.T.H. speaks.
 
 Windows can keep Alt+Space for its own window menu. If so, use the button.

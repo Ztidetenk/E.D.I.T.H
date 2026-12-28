@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { standDown } from "../drones";
 import { gateVoiceLink } from "../gate";
 import { onServerMessage, submitCommand } from "../lib/link";
-import { hudLine, unspokenLine } from "../lib/speech";
+import { hudLine } from "../lib/speech";
 import { runSpokenProtocol } from "../protocols";
 import { reticle, setCommand, setHud } from "../lib/store";
 import { isScan, scan } from "../vision";
+import { ReplyVoice } from "./replyVoice";
+import { isSpeaker } from "./speaker";
 import { onSpeakingChange, speak, stopSpeaking } from "./speech";
 import { useVoice } from "./useVoice";
 
@@ -73,22 +75,10 @@ export function useVoiceLink() {
 
   useEffect(() => {
     if (!spoken) return stopSpeaking();
-    let last = "";
+    const reply = new ReplyVoice();
     return onServerMessage((m) => {
-      // With two HUD windows open, only the one in view speaks.
-      if (document.hidden) return;
-      if (m.type === "protocol.finished" && typeof m.hud === "string") void speak(hudLine(m.hud));
-      if (m.type === "brain.start") last = "";
-      if (m.type === "brain.hud" && typeof m.hud === "string") {
-        // Speaks as soon as the line is there, while the details still stream in.
-        last = m.hud;
-        void speak(hudLine(last));
-        return;
-      }
-      if (m.type !== "brain.result") return;
-      const { hud, text } = m as { hud?: string | null; text?: string };
-      const line = unspokenLine({ hud, text }, last);
-      if (line) void speak(line);
+      const line = m.type === "protocol.finished" && typeof m.hud === "string" ? hudLine(m.hud) : reply.next(m);
+      if (line && isSpeaker()) void speak(line);
     });
   }, [spoken]);
 
