@@ -21,10 +21,10 @@ export function loadConfig(): Config {
   const envFile = path.join(repoRoot, ".env");
   if (existsSync(envFile)) process.loadEnvFile(envFile);
   const env = process.env;
-  const workdir = path.resolve(env.EDITH_WORKDIR || repoRoot);
-  if (!existsSync(workdir)) throw new Error(`EDITH_WORKDIR does not exist: ${workdir}`);
+  const workdir = path.resolve(env.WORKSPACE_DIR || repoRoot);
+  if (!existsSync(workdir)) throw new Error(`WORKSPACE_DIR does not exist: ${workdir}`);
   return {
-    port: port("EDITH_PORT", 8787),
+    port: port("PORT", 3001),
     clientPort: port("EDITH_CLIENT_PORT", 5173),
     operatorName: env.OPERATOR_NAME?.trim() || "Operator",
     workdir,

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
@@ -10,6 +10,7 @@ import type { CoreServerMessage } from "@edith/shared/protocol";
 import type { LaunchExtension } from "../src/edithBrain.ts";
 import type { ServerModule } from "../src/modules.ts";
 import { type RunningServer, startServer } from "../src/server.ts";
+import { pruneFrames } from "../src/visionFrames.ts";
 
 const fake = fileURLToPath(new URL("./fixtures/fake-claude.js", import.meta.url));
 const SESSION = "22222222-2222-4222-8222-222222222222";
@@ -127,7 +128,14 @@ test("sends a vision frame with the prompt", async () => {
   const hud = await start();
   const frame = { mediaType: "image/jpeg", data: "aGVsbG8=" };
   hud.send({ type: "brain.prompt", requestId: "r1", text: "look at this", frame });
-  expect((await hud.until(is("brain.result"))).text).toBe("You said [image/jpeg] look at this");
+  await hud.until(is("brain.result"));
+
+  const { args, prompt } = spawned();
+  const file = /^Inspect the image at "(.+)" using your Read tool, then answer:\nlook at this$/.exec(prompt)![1]!;
+  expect(readFileSync(file, "utf8")).toBe("hello");
+  expect(args[args.indexOf("--add-dir") + 1]).toBe(path.dirname(file));
+  pruneFrames(undefined, Date.now() + 6 * 60_000);
+  expect(existsSync(file)).toBe(false);
 });
 
 test("refuses a frame that is not an image in base64", async () => {

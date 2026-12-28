@@ -6,6 +6,7 @@ dist/
 !.env.example
 *.log
 .DS_Store
+server/.tmp/
 
 # Created from server/seed on the first start, then yours to edit.
 /config/protocols.json

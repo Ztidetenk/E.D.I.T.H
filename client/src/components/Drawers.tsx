@@ -55,6 +55,18 @@ function Entry({ e }: { e: Exchange }) {
           {stripHudTags(e.text)}
         </Markdown>
       </div>
+      {!!e.denied?.length && (
+        <div className="mt-2 text-amber">
+          <p>Refused, because nobody could approve {e.denied.length === 1 ? "it" : "them"}:</p>
+          <ul className="font-data text-[13px]">
+            {e.denied.map((d, i) => (
+              <li key={i} className="break-all">
+                {d.name} {d.target}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {e.status === "error" && <p className="mt-2 text-crimson">{e.error}</p>}
       {e.status === "cancelled" && <p className="mt-2 text-ice-soft">Stopped.</p>}
     </article>

@@ -3,8 +3,8 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 
-const env = loadEnv("development", "..", "EDITH_");
-const serverPort = Number(env.EDITH_PORT || 8787);
+const env = loadEnv("development", "..", ["EDITH_", "PORT"]);
+const serverPort = Number(env.PORT || 3001);
 const clientPort = Number(env.EDITH_CLIENT_PORT || 5173);
 const target = `http://127.0.0.1:${serverPort}`;
 
