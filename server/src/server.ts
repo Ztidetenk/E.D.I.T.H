@@ -33,8 +33,11 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
   const http = createServer(app);
   const hub = new Hub(http, access);
   const broadcast = (message: CoreServerMessage) => hub.broadcast(message);
-  const link = new LinkMonitor(config.claudeBin, config.workdir, (status) => broadcast({ type: "status", status }));
-  const brain = new EdithBrain(link, config.workdir, config.operatorName, broadcast);
+  const link = new LinkMonitor(config.claudeBin, config.workdir, (status) => {
+    broadcast({ type: "status", status });
+    brain.prepare();
+  });
+  const brain: EdithBrain = new EdithBrain(link, config.workdir, config.operatorName, broadcast);
 
   app.get("/api/status", (_req, res) => void res.json(link.status));
   hub.onConnect((client) => {

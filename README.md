@@ -143,6 +143,13 @@ The socket messages carry the same information as the spec's contract under diff
 - The 120 second silence limit applies while Claude is answering. While a tool runs or waits for your confirmation it is 20 minutes, because tools print nothing.
 - On Windows a run is stopped with `taskkill` straight away. Windows has no SIGINT for another process.
 
+## Speed
+
+- Haiku and Sonnet runs get the basic tools only (shell, files, web search). They skip your MCP servers, connectors and skills, because Claude Code waits for every server to start before it answers. Opus runs still load everything.
+- One idle Claude process each for Haiku and Sonnet is kept ready, about 100 MB each. They are replaced after every command and every 30 minutes.
+- E.D.I.T.H. speaks each `<hud>` line as soon as it is complete, not at the end of the reply.
+- Every command prints a `[timing]` line in the terminal and the feed, with the seconds since it was sent. It never contains your prompt.
+
 ## Checks
 
 ```

@@ -28,7 +28,9 @@ export const speech: ServerModule = ({ app, hub, access }) => {
       return;
     }
     try {
+      const asked = Date.now();
       const wav = await service.say(text, voice as NaturalVoiceId);
+      console.log(`[timing] voice: ${((Date.now() - asked) / 1000).toFixed(1)}s for ${text.length} characters`);
       res.type("audio/wav").send(Buffer.from(wav));
     } catch (error) {
       res.status(503).json({ error: error instanceof Error ? error.message : String(error) });

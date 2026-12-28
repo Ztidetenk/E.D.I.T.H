@@ -169,7 +169,21 @@ export interface FilesChanged {
   /** How many further changes were left out of this message. */
   omitted: number;
 }
+/** A whole <hud> block arrived, so it can be spoken before the reply is finished. A later one replaces it. */
+export interface BrainHud {
+  type: "brain.hud";
+  requestId: string;
+  hud: string;
+}
+/** Where the time of a finished run went, as one line to read or send to someone. */
+export interface BrainTiming {
+  type: "brain.timing";
+  requestId: string;
+  line: string;
+}
 export type BrainEvent =
+  | BrainHud
+  | BrainTiming
   | BrainStart
   | BrainRoute
   | BrainSession

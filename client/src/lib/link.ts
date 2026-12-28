@@ -83,6 +83,13 @@ export function apply(msg: ServerMessage) {
       reticle.pulse = 1;
       patchExchange(msg.requestId, (e) => ({ text: e.text + msg.text }));
       break;
+    case "brain.hud":
+      // Shown and spoken by itself from here on.
+      patchExchange(msg.requestId, (e) => ({ hud: msg.hud, text: e.text.replace(/<hud>[\s\S]*?<\/hud>\s*/gi, "") }));
+      break;
+    case "brain.timing":
+      pushFeed("system", "Timing", msg.line);
+      break;
     case "brain.tool":
       reticle.pulse = 1;
       openTools.add(msg.toolUseId);

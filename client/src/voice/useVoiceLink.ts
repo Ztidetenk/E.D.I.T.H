@@ -73,12 +73,21 @@ export function useVoiceLink() {
 
   useEffect(() => {
     if (!spoken) return stopSpeaking();
+    let last = "";
     return onServerMessage((m) => {
       // With two HUD windows open, only the one in view speaks.
       if (document.hidden) return;
       if (m.type === "protocol.finished" && typeof m.hud === "string") void speak(hudLine(m.hud));
+      if (m.type === "brain.start") last = "";
+      if (m.type === "brain.hud" && typeof m.hud === "string") {
+        // Speaks as soon as the line is there, while the details still stream in.
+        last = m.hud;
+        void speak(hudLine(last));
+        return;
+      }
       if (m.type !== "brain.result") return;
       const { hud, text } = m as { hud?: string | null; text?: string };
+      if (last && (!hud || hud.endsWith(last))) return;
       void speak(hudLine(hud ?? text ?? ""));
     });
   }, [spoken]);

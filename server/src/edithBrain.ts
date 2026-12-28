@@ -6,6 +6,7 @@ import { childEnv } from "./childEnv.ts";
 import { spawnClaude, stopClaude } from "./claudeCli.ts";
 import type { LinkMonitor } from "./linkMonitor.ts";
 import { classify, route } from "./modelRouter.ts";
+import { RunTiming } from "./runTiming.ts";
 import { StreamReader } from "./streamReader.ts";
 import { FRAME_DIR, saveFrame } from "./visionFrames.ts";
 
@@ -37,6 +38,8 @@ export function systemPrompt(operatorName: string): string {
     "Tone: calm, composed, polite and exact. No filler, no exclamation marks, no remarks about being an AI. Never verbose or robotic.",
     'Begin every reply with a concise, sharp 1-2 sentence spoken summary tagged <hud>...</hud>: plain text, no Markdown, status first, such as "Scan complete. Three syntax faults isolated."',
     "After it, give the full technical details, code or file diffs in clean Markdown for the Intel Log.",
+    "If you need a tool first, say so in one short <hud> line before calling it, such as <hud>Searching.</hud>, so the operator is not left waiting in silence.",
+    "Match the effort to the question. A simple lookup needs one standard web search and a short answer.",
   ].join("\n");
 }
 
@@ -58,6 +61,26 @@ interface Run {
   cancelled: boolean;
 }
 
+/** A `claude -p` that is waiting for its prompt on stdin. */
+interface Started {
+  child: ChildProcess;
+  extras: LaunchExtras[];
+}
+
+/**
+ * Quick questions and lookups get the basic tools only. That skips waiting for the operator's MCP servers,
+ * which can take many seconds, and it offers WebSearch directly instead of behind an extra ToolSearch step.
+ */
+const QUICK_ARGS = [
+  "--strict-mcp-config",
+  "--tools",
+  "Bash,PowerShell,Read,Edit,Write,Glob,Grep,WebSearch",
+];
+/** Tiers that keep a started process ready. HEAVY would hold all MCP servers open, and takes longer anyway. */
+const SPARE_TIERS: Tier[] = ["FAST", "SEARCH"];
+/** Spares are replaced after this long, so that they notice changed settings and CLAUDE.md files. */
+const SPARE_MAX_AGE = 30 * 60_000;
+
 /** Runs one `claude -p` at a time and reports it as BrainEvents. */
 export class EdithBrain {
   #link: LinkMonitor;
@@ -67,6 +90,8 @@ export class EdithBrain {
   #limits: SilenceLimits;
   #extensions: LaunchExtension[] = [];
   #run: Run | null = null;
+  #spares = new Map<Tier, Started>();
+  #spareTimer: NodeJS.Timeout | undefined;
   #starting: { requestId: string; abort: AbortController } | null = null;
   #lastTier: Tier | null = null;
   /** The latest session that did more than answer a quick question. */
@@ -104,6 +129,7 @@ export class EdithBrain {
       return { code: "bad_request", message: "That is not a session id." };
     }
     if (this.activeRequestId) return { code: "busy", message: "Another command is still running." };
+    const asked = Date.now();
     const starting = { requestId: request.requestId, abort: new AbortController() };
     const cancelled: PromptRejection = { code: "cancelled", message: "Command cancelled." };
     this.#starting = starting;
@@ -118,7 +144,7 @@ export class EdithBrain {
       if (this.#starting !== starting) return cancelled;
       if (!chosen.text) return { code: "bad_request", message: "Say what to do after the model's name." };
       try {
-        this.#launch(request, chosen, status.cliVersion ?? "");
+        this.#launch(request, chosen, status.cliVersion ?? "", asked);
       } catch (error) {
         return { code: "not_ready", message: error instanceof Error ? error.message : String(error) };
       }
@@ -138,7 +164,43 @@ export class EdithBrain {
     stopClaude(this.#run.child);
   }
 
+  /** Starts what the next quick prompt needs, so that it skips the start-up. Call it once Claude is ready. */
+  prepare(): void {
+    const { claude, status } = this.#link;
+    if (status.state !== "ready" || !claude) return this.dropSpares();
+    this.#spareTimer ??= setInterval(() => {
+      this.#endSpares();
+      this.prepare();
+    }, SPARE_MAX_AGE).unref();
+    for (const tier of SPARE_TIERS) {
+      if (this.#spares.has(tier)) continue;
+      let spare: Started;
+      try {
+        spare = this.#start(tier, [], status.cliVersion ?? "");
+      } catch {
+        return; // The next prompt meets the same problem and reports it.
+      }
+      this.#spares.set(tier, spare);
+      spare.child.once("close", () => {
+        if (this.#spares.get(tier) === spare) this.#spares.delete(tier);
+      });
+    }
+  }
+
+  dropSpares(): void {
+    clearInterval(this.#spareTimer);
+    this.#spareTimer = undefined;
+    this.#endSpares();
+  }
+
+  #endSpares(): void {
+    // Without a prompt, the end of stdin makes them leave by themselves.
+    for (const { child } of this.#spares.values()) child.stdin!.end();
+    this.#spares.clear();
+  }
+
   stop(): void {
+    this.dropSpares();
     if (this.activeRequestId) this.cancel(this.activeRequestId);
   }
 
@@ -183,11 +245,13 @@ export class EdithBrain {
     }
   }
 
-  #launch(request: BrainPrompt, chosen: Route, cliVersion: string): void {
-    const { model, effort } = TIERS[chosen.tier];
+  #start(tier: Tier, more: string[], cliVersion: string): Started {
+    const { model, effort } = TIERS[tier];
     const args = [
       "-p",
       "--output-format",
+      "stream-json",
+      "--input-format",
       "stream-json",
       "--verbose",
       "--include-partial-messages",
@@ -205,7 +269,29 @@ export class EdithBrain {
       "--append-system-prompt",
       systemPrompt(this.#operatorName),
       ...this.#link.printArgs,
+      ...(tier === "HEAVY" ? [] : QUICK_ARGS),
+      ...more,
     ];
+    // Set in the operator's shell, this variable would win over --effort.
+    let extraEnv: Record<string, string> = { CLAUDE_CODE_EFFORT_LEVEL: effort };
+    const extras = this.#extensions.map((extension) => extension({ cliVersion }));
+    for (const extra of extras) {
+      args.push(...(extra.args ?? []));
+      extraEnv = { ...extraEnv, ...extra.env };
+    }
+    const child = spawnClaude(this.#link.claude!, args, { cwd: this.#cwd, env: childEnv(extraEnv) });
+    child.once("close", () => {
+      for (const extra of extras) extra.onExit?.();
+    });
+    // Reported when the process closes. A process that dies early also closes stdin.
+    child.on("error", () => {});
+    child.stdin!.on("error", () => {});
+    return { child, extras };
+  }
+
+  #launch(request: BrainPrompt, chosen: Route, cliVersion: string, asked: number): void {
+    const { model, effort } = TIERS[chosen.tier];
+    const args: string[] = [];
     let prompt = chosen.text;
     if (request.frame) {
       const file = saveFrame(request.frame);
@@ -216,16 +302,12 @@ export class EdithBrain {
     const sessionId = this.#sessionFor(request, chosen.tier);
     if (sessionId) args.push("--resume", sessionId);
     else if (request.continueLatest) args.push("--continue");
-    // Set in the operator's shell, this variable would win over --effort.
-    let extraEnv: Record<string, string> = { CLAUDE_CODE_EFFORT_LEVEL: effort };
-    const extras = this.#extensions.map((extension) => extension({ cliVersion }));
-    for (const extra of extras) {
-      args.push(...(extra.args ?? []));
-      extraEnv = { ...extraEnv, ...extra.env };
-    }
 
     const { requestId } = request;
-    const child = spawnClaude(this.#link.claude!, args, { cwd: this.#cwd, env: childEnv(extraEnv) });
+    const spare = args.length === 0 ? this.#takeSpare(chosen.tier) : null;
+    const { child, extras } = spare ?? this.#start(chosen.tier, args, cliVersion);
+    const timing = new RunTiming(`${model} ${effort}, ${spare ? "ready" : "new"} process`, asked);
+    timing.mark("sent");
     const run: Run = { requestId, child, cancelled: false };
     this.#run = run;
     this.#lastTier = chosen.tier;
@@ -240,10 +322,8 @@ export class EdithBrain {
     let spawnError: Error | null = null;
     child.stderr!.setEncoding("utf8").on("data", (chunk: string) => (stderr = (stderr + chunk).slice(-2000)));
     child.on("error", (error) => (spawnError = error));
-    // A run that dies early closes stdin. The exit is reported below.
-    child.stdin!.on("error", () => {});
     // stdin keeps the prompt out of the process list and away from argument limits.
-    child.stdin!.end(prompt);
+    child.stdin!.end(`${JSON.stringify({ type: "user", message: { role: "user", content: prompt } })}\n`);
 
     let timedOut = false;
     let watchdog: NodeJS.Timeout | undefined;
@@ -267,10 +347,13 @@ export class EdithBrain {
           return;
         }
       }
+      if (isModelRequest(line)) timing.countRequest();
       for (const event of reader.read(line)) {
+        timing.note(event);
         if (event.type === "brain.session") this.#rememberSession(event.sessionId, chosen.tier);
         this.#emit(event);
       }
+      if (reader.result) timing.mark("answer");
       expectOutput();
       if (reader.foreignCredential) {
         refused = true;
@@ -280,8 +363,8 @@ export class EdithBrain {
 
     child.on("close", (exitCode) => {
       this.#run = null;
-      for (const extra of extras) extra.onExit?.();
       clearTimeout(watchdog);
+      this.prepare();
       const fail = (code: BrainErrorCode, message: string) =>
         this.#emit({ type: "brain.error", requestId, code, message });
 
@@ -296,6 +379,9 @@ export class EdithBrain {
       } else if (run.cancelled) {
         fail("cancelled", "Command cancelled.");
       } else if (reader.result && !reader.result.isError) {
+        timing.mark("closed");
+        console.log(`[timing] ${timing.line}`);
+        this.#emit({ type: "brain.timing", requestId, line: timing.line });
         this.#emit(reader.result.event);
       } else if (timedOut) {
         fail("timeout", "Claude Code went silent, so the command was stopped. You can continue the session.");
@@ -311,6 +397,12 @@ export class EdithBrain {
         );
       }
     });
+  }
+
+  #takeSpare(tier: Tier): Started | null {
+    const spare = this.#spares.get(tier);
+    this.#spares.delete(tier);
+    return spare && spare.child.exitCode === null && spare.child.signalCode === null ? spare : null;
   }
 
   /** Logged in but rejected is how a bare-by-default `claude -p` would look. */
@@ -330,6 +422,10 @@ export class EdithBrain {
         "which ignores subscriptions.",
     });
   }
+}
+
+function isModelRequest(line: string): boolean {
+  return /"subtype":\s*"status"/.test(line) && /"status":\s*"requesting"/.test(line);
 }
 
 function isModelOutput(line: string): boolean {
