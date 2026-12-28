@@ -43,15 +43,3 @@ jobs:
         with:
           name: launcher-shots
           path: shots
-      - name: TEMP print shots
-        if: always()
-        shell: powershell
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          Get-ChildItem shots | ForEach-Object {
-            $i = [Drawing.Image]::FromFile($_.FullName); $m = New-Object IO.MemoryStream
-            $i.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
-            $t = [Convert]::ToBase64String($m.ToArray())
-            Write-Host "SHOT-BEGIN $($_.BaseName)"
-            for ($n = 0; $n -lt $t.Length; $n += 4000) { Write-Host ("SHOT:" + $t.Substring($n, [Math]::Min(4000, $t.Length - $n))) }
-          }

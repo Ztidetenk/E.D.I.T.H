@@ -164,7 +164,8 @@ namespace EdithLauncher
                 failure = Edith.FailureReason();
                 openWhenReady = false;
             }
-            if (now.Online) { failure = null; installing = false; }
+            if (now.HudUp || now.ServerUp) installing = false;
+            if (now.Online) failure = null;
             wasOurs = now.Ours;
             last = now;
             mood = now.Online ? Mood.Online : failure != null ? Mood.Failed : now.Ours ? Mood.Starting : Mood.Offline;
