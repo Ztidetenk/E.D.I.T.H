@@ -70,6 +70,8 @@ export interface HudState {
   lowMotion: boolean;
   /** Brackets that lock onto controls. */
   cursor: boolean;
+  /** Shows the measured frame rate. */
+  fps: boolean;
 }
 
 const SAMPLES = 60;
@@ -96,7 +98,8 @@ function savedOpacity(field: keyof typeof OPACITY_KEYS, fallback: number): numbe
   return value !== null && n >= 0 && n <= 1 ? n : fallback;
 }
 const savedPick = saved("edith.pick");
-const prefersStill = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Whether the system asks for less animation, as Windows does with animation effects off. */
+export const prefersStill = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let state: HudState = {
   booted: false,
@@ -125,6 +128,7 @@ let state: HudState = {
   history: { cpu: [], ram: [] },
   lowMotion: (saved("edith.lowMotion") ?? (prefersStill ? "on" : "off")) === "on",
   cursor: saved("edith.cursor") !== "off",
+  fps: saved("edith.fps") === "on",
 };
 
 const listeners = new Set<() => void>();
@@ -185,7 +189,7 @@ export function setPick(pick: Tier | null) {
 }
 
 /** Turns one of the operator's saved switches over. */
-export function flip(field: "classify" | "lowMotion" | "cursor") {
+export function flip(field: "classify" | "lowMotion" | "cursor" | "fps") {
   const on = !state[field];
   setHud({ [field]: on });
   save(`edith.${field}`, on ? "on" : "off");

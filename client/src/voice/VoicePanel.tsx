@@ -61,6 +61,7 @@ function Waveform({ meter, speaking }: { meter: MicMeter | null; speaking: boole
       g.shadowBlur = live ? 8 * ratio : 0;
       const step = w / BARS;
       const per = Math.floor(samples.length / BARS);
+      g.beginPath();
       for (let i = 0; i < BARS; i++) {
         let sum = 0;
         for (let j = 0; j < per; j++) sum += samples[i * per + j]! ** 2;
@@ -69,10 +70,10 @@ function Waveform({ meter, speaking }: { meter: MicMeter | null; speaking: boole
         const wanted = Math.min(1, (Math.sqrt(sum / per) * 7 + voice) * (0.35 + 0.65 * edge));
         heights[i] = heights[i]! + (wanted - heights[i]!) * 0.4;
         const tall = Math.max(2 * ratio, heights[i]! * h * 0.9);
-        g.beginPath();
         g.roundRect(i * step + step * 0.28, (h - tall) / 2, step * 0.44, tall, step * 0.22);
-        g.fill();
       }
+      // One fill for all bars, because each fill blurs its own glow.
+      g.fill();
       if (live && !still) frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);

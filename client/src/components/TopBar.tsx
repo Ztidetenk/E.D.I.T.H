@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { Contrast, Crosshair, Globe2, MonitorUp, ScanFace, Waves } from "lucide-react";
+import { Contrast, Crosshair, Gauge, Globe2, MonitorUp, ScanFace, Waves } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Counter from "@/components/reactbits/Counter";
 import { flip, glassOpacity, pillOf, setHud, setOpacity, useHud, type Mode, type Pill } from "../lib/store";
@@ -118,6 +118,7 @@ export function TopBar() {
   const t = useHud((s) => s.telemetry);
   const cursor = useHud((s) => s.cursor);
   const lowMotion = useHud((s) => s.lowMotion);
+  const fps = useHud((s) => s.fps);
   const live = pill === "LISTENING" || pill === "ANALYZING" || pill === "EXECUTING" || pill === "SPEAKING";
 
   return (
@@ -192,6 +193,16 @@ export function TopBar() {
             onClick={() => flip("lowMotion")}
           >
             <Waves />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-pressed={fps}
+            aria-label="Frame rate"
+            title={fps ? "Hide frame rate" : "Show frame rate"}
+            onClick={() => flip("fps")}
+          >
+            <Gauge />
           </button>
           <GlassControl />
         </div>

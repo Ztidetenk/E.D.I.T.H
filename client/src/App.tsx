@@ -1,9 +1,11 @@
 import { useCallback, useEffect, type CSSProperties } from "react";
+import { Backdrop } from "./components/Backdrop";
 import { BootCalibration } from "./components/BootCalibration";
 import { CommandDock } from "./components/CommandDock";
 import { CoreFooter } from "./components/CoreFooter";
 import { Drawers } from "./components/Drawers";
 import { Feedback } from "./components/Feedback";
+import { FrameReadout } from "./components/FrameReadout";
 import { LeftRail, RightRail } from "./components/Rails";
 import { StatusBanner } from "./components/StatusBanner";
 import { Subtitles } from "./components/Subtitles";
@@ -23,7 +25,7 @@ export function App() {
   return (
     <Feedback>
       <VoiceProvider>
-        {orbital && <div className="atmosphere" aria-hidden />}
+        {orbital && <Backdrop />}
         <VisionSlot />
         <div
           className={`hud relative flex h-screen flex-col overflow-hidden ${orbital ? "" : "over-video"}`}
@@ -31,14 +33,15 @@ export function App() {
           inert={!booted}
           data-booted={booted}
         >
-          {/* Fills the window behind the rails, and centres itself on data-core below. */}
+          {/* Sits behind the rails, and centres itself on data-core below. */}
           {orbital && <OrbitalReticle />}
-          <div className="vignette" aria-hidden />
+          {!orbital && <div className="vignette" aria-hidden />}
           <TopBar />
           <div className="relative flex min-h-0 flex-1 justify-between gap-6 px-7 max-sm:px-3">
             <LeftRail />
             <main className="relative flex min-h-0 min-w-0 flex-1 flex-col pb-5">
               <span className="corners top-4! bottom-5!" aria-hidden />
+              <FrameReadout />
               <div className="absolute inset-x-0 top-3 z-10">
                 <StatusBanner />
               </div>

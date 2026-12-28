@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { chipName, DETAIL, Pacer, rendering } from "../lib/frameRate";
 import { getHud, pillOf, reticle } from "../lib/store";
 
 const CYAN = new THREE.Color("#38bdf8");
@@ -17,9 +18,16 @@ const S_OPTIC = screen(OPTIC);
 const PARTICLES = 3900;
 const NODES = 720;
 /** Most pixels to draw per frame. A 4K window renders a little softer instead of slower. */
-const PIXEL_BUDGET = 4_200_000;
+const PIXEL_BUDGET = 2_400_000;
+/**
+ * Size of the canvas in core radii. It covers the core and its rings, not the
+ * window: every pixel of a moving canvas costs time, also the empty ones.
+ */
+const REACH = { x: 3.9, y: 3.3 };
+const DETAIL_KEY = "edith.detail";
 
-/** A soft round glow, so that no particle ever shows as a square. */
+/** A soft round glow, so that no particle ever shows as a square. It fills its
+ * square, because the clear rim around a dot costs as much to draw as the dot. */
 function glowTexture(): THREE.Texture {
   const size = 128;
   const canvas = document.createElement("canvas");
@@ -27,9 +35,9 @@ function glowTexture(): THREE.Texture {
   const g = canvas.getContext("2d")!;
   const fill = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   fill.addColorStop(0, "rgba(255,255,255,1)");
-  fill.addColorStop(0.12, "rgba(255,255,255,0.85)");
-  fill.addColorStop(0.3, "rgba(255,255,255,0.26)");
-  fill.addColorStop(0.6, "rgba(255,255,255,0.05)");
+  fill.addColorStop(0.17, "rgba(255,255,255,0.85)");
+  fill.addColorStop(0.43, "rgba(255,255,255,0.26)");
+  fill.addColorStop(0.8, "rgba(255,255,255,0.05)");
   fill.addColorStop(1, "rgba(255,255,255,0)");
   g.fillStyle = fill;
   g.fillRect(0, 0, size, size);
@@ -60,6 +68,10 @@ const MOTION = /* glsl */ `
     vHeat = shell + swell * 1.6;
     return q * (1.0 + uBreath + swell * smoothstep(0.1, 0.9, r) + shell * 0.05) * uSpread;
   }
+  // Light fades out before the edge of the canvas, so the edge never shows.
+  float inside(vec4 p) {
+    return 1.0 - smoothstep(0.8, 0.98, length(p.xy / p.w));
+  }
 `;
 
 const pointsVertex = /* glsl */ `
@@ -74,8 +86,9 @@ const pointsVertex = /* glsl */ `
     float depth = smoothstep(-1.5, 1.4, view.z + length((modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz));
     vColor = aColor;
     vShine = (0.65 + 0.35 * sin(uTime * (0.6 + aSeed * 1.6) + aSeed * 60.0)) * mix(0.28, 1.0, depth) + vHeat * 0.8;
-    gl_PointSize = aSize * uScale * (1.0 + vHeat * 0.5) / -view.z;
+    gl_PointSize = aSize * 0.7 * uScale * (1.0 + vHeat * 0.5) / -view.z;
     gl_Position = projectionMatrix * view;
+    vShine *= inside(gl_Position);
   }
 `;
 
@@ -104,8 +117,8 @@ const linksVertex = /* glsl */ `
     // Each link fades in and out in its own time, so the constellation keeps changing.
     float life = smoothstep(-0.35, 0.6, sin(uTime * (0.16 + fract(aLink * 7.0) * 0.3) + aLink * 90.0));
     vColor = aColor;
-    vShine = life * mix(0.15, 1.0, depth) + vHeat * 0.6;
     gl_Position = projectionMatrix * view;
+    vShine = (life * mix(0.15, 1.0, depth) + vHeat * 0.6) * inside(gl_Position);
   }
 `;
 
@@ -229,15 +242,37 @@ function geometry(attributes: Record<string, [number[], number]>) {
   return g;
 }
 
+const HEART = 1.05;
 const RINGS = [
   { radius: 1.24, tilt: 1.2, lean: 0.34, color: S_CYAN, pace: 0.42, satellites: [0, 2.3] },
   { radius: 1.34, tilt: 1.36, lean: -0.5, color: S_TEAL, pace: -0.3, satellites: [0] },
   { radius: 1.46, tilt: 1.28, lean: 0.06, color: S_OPTIC, pace: 0.2, satellites: [0, 3.6] },
 ];
 
+function savedDetail(): number {
+  try {
+    const level = Number(localStorage.getItem(DETAIL_KEY));
+    return level in DETAIL ? level : 0;
+  } catch {
+    return 0;
+  }
+}
+function saveDetail(level: number) {
+  try {
+    localStorage.setItem(DETAIL_KEY, String(level));
+  } catch {
+    // Storage can be blocked. The level is then found again on the next visit.
+  }
+}
+
 function start(host: HTMLElement): () => void {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: "high-performance" });
-  host.append(renderer.domElement);
+  const canvas = renderer.domElement;
+  canvas.style.position = "absolute";
+  host.append(canvas);
+  const gl = renderer.getContext();
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  rendering.gpu = chipName(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 40);
   const glow = glowTexture();
@@ -276,8 +311,8 @@ function start(host: HTMLElement): () => void {
     return s;
   };
   // Light held inside the core, and the air glowing around it.
-  const aura = sprite(CYAN, 6.4, 0.2);
-  const heart = sprite(OPTIC, 1.5, 0.3);
+  const aura = sprite(CYAN, 3.2, 0.2);
+  const heart = sprite(OPTIC, HEART, 0.3);
 
   const rings = RINGS.map(({ radius, tilt, lean, color, pace, satellites }) => {
     const uniforms = {
@@ -290,7 +325,7 @@ function start(host: HTMLElement): () => void {
       uGain: { value: 1 },
     };
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(radius - 0.1, radius + 0.1, 180, 1),
+      new THREE.RingGeometry(radius - 0.07, radius + 0.07, 180, 1),
       new THREE.ShaderMaterial({
         ...additive,
         side: THREE.DoubleSide,
@@ -301,7 +336,7 @@ function start(host: HTMLElement): () => void {
     );
     ring.rotation.set(tilt, 0, lean, "ZXY");
     const moons = satellites.map((offset, i) => {
-      const moon = sprite(i ? CYAN : WHITE, i ? 0.05 : 0.1, i ? 0.7 : 1);
+      const moon = sprite(i ? CYAN : WHITE, i ? 0.035 : 0.07, i ? 0.7 : 1);
       ring.add(moon);
       return { moon, offset };
     });
@@ -340,26 +375,34 @@ function start(host: HTMLElement): () => void {
   world.add(aura, heart, core, ...rings.map((r) => r.ring));
   scene.add(dust, world);
 
+  const pacer = new Pacer(savedDetail());
+  const applyDetail = () => {
+    rendering.detail = DETAIL[pacer.level]!;
+    // The softer levels also drop the blur behind glass, which is costly over motion.
+    document.documentElement.dataset.detail = pacer.level > 1 ? "light" : "full";
+  };
+  applyDetail();
+
   const resize = () => {
     const { clientWidth: w, clientHeight: h } = host;
     if (!w || !h) return;
-    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(PIXEL_BUDGET / (w * h)));
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(w, h);
-    camera.aspect = w / h;
-    // The canvas fills the window; the core fits the open part of the center stage.
-    const stage = document.querySelector("[data-core]")?.getBoundingClientRect();
+    // The core fits the open part of the center stage, and the canvas fits the core.
     const box = host.getBoundingClientRect();
-    const room = stage ? Math.min(stage.width / 3.1, stage.height / 2.3) : h / 3;
-    const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    camera.position.z = h / (2 * half * Math.max(40, room));
+    const stage = document.querySelector("[data-core]")?.getBoundingClientRect() ?? box;
+    const room = Math.max(40, Math.min(stage.width / 3.1, stage.height / 2.3));
+    const width = Math.round(room * REACH.x);
+    const height = Math.round(room * REACH.y);
+    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(PIXEL_BUDGET / (width * height))) * rendering.detail;
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(width, height);
+    canvas.style.left = `${Math.round(stage.x + stage.width / 2 - box.x - width / 2)}px`;
+    canvas.style.top = `${Math.round(stage.y + stage.height / 2 - box.y - height / 2)}px`;
+    // One unit is `room` pixels at the center, seen from as far as a 30 degree view of the window.
+    camera.position.z = h / (2 * Math.tan(THREE.MathUtils.degToRad(15)) * room);
+    camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(REACH.y / 2 / camera.position.z));
+    camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    shared.uScale.value = (h * ratio) / (2 * half);
-    if (stage) {
-      const unit = 1 / Math.max(40, room);
-      world.position.x = (stage.x + stage.width / 2 - box.x - w / 2) * unit;
-      world.position.y = -(stage.y + stage.height / 2 - box.y - h / 2) * unit;
-    }
+    shared.uScale.value = room * camera.position.z * ratio;
   };
   const watcher = new ResizeObserver(resize);
   watcher.observe(host);
@@ -375,6 +418,7 @@ function start(host: HTMLElement): () => void {
   addEventListener("pointermove", onPointer, { passive: true });
 
   let last = performance.now();
+  const settled = last + 4000;
   let speed = 0.07;
   let rush = 1;
   let work = 0;
@@ -387,6 +431,12 @@ function start(host: HTMLElement): () => void {
   core.rotation.y = 0.6;
 
   renderer.setAnimationLoop((now) => {
+    // The first seconds are busy with loading, and say little about the machine.
+    if (now > settled && pacer.frame(now - last)) {
+      applyDetail();
+      saveDetail(pacer.level);
+      resize();
+    }
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     const hud = getHud();
@@ -452,7 +502,7 @@ function start(host: HTMLElement): () => void {
     const lively = shared.uLevel.value * 0.5 + shared.uVoice.value * 0.35 + reticle.pulse * 0.12;
     aura.material.opacity = strength * (0.2 + work * 0.07 + lively * 0.2 + shared.uBreath.value);
     heart.material.opacity = strength * (0.26 + work * 0.14 + lively * 0.4);
-    heart.scale.setScalar((1.5 + lively * 0.5) * grown);
+    heart.scale.setScalar((HEART + lively * 0.35) * grown);
     aura.material.color.lerpColors(CYAN, CRIMSON, shared.uTintMix.value);
     heart.material.color.lerpColors(OPTIC, CRIMSON, shared.uTintMix.value * 0.8);
 
@@ -469,7 +519,7 @@ function start(host: HTMLElement): () => void {
     });
     glow.dispose();
     renderer.dispose();
-    renderer.domElement.remove();
+    canvas.remove();
   };
 }
 

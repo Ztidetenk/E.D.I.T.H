@@ -1,5 +1,5 @@
 import { TIERS } from "@edith/shared/routing";
-import { pillOf, useHud, type Pill } from "../lib/store";
+import { flip, pillOf, prefersStill, useHud, type Pill } from "../lib/store";
 import { Decrypt } from "./ui";
 
 const STATES: { label: string; on: Pill[] }[] = [
@@ -13,6 +13,7 @@ const STATES: { label: string; on: Pill[] }[] = [
 export function CoreFooter() {
   const pill = useHud(pillOf);
   const route = useHud((s) => s.route);
+  const still = useHud((s) => s.lowMotion);
   const auto = useHud((s) => s.pick === null);
   return (
     <div className="pointer-events-none flex flex-col items-center text-center">
@@ -42,6 +43,15 @@ export function CoreFooter() {
           </li>
         ))}
       </ul>
+      {still && (
+        // Said outright, because a core that stands still otherwise looks broken.
+        <p className="pointer-events-auto mt-3 flex items-center gap-3 text-xs text-slate-400" role="status">
+          {prefersStill ? "Motion is off because your system asks for less animation." : "Motion is off."}
+          <button type="button" className="btn" onClick={() => flip("lowMotion")}>
+            Turn motion on
+          </button>
+        </p>
+      )}
     </div>
   );
 }

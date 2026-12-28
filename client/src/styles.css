@@ -85,26 +85,36 @@ button:disabled {
 
 /* ---- Light ---- */
 
+:root {
+  --vignette: radial-gradient(ellipse at center, transparent 52%, rgb(0 0 0 / 0.62) 100%);
+  /* Fine grain, so that the wide dark gradients do not show bands. */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .045 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+}
 .atmosphere {
   position: fixed;
   inset: 0;
   background:
-    radial-gradient(circle at 50% 45%, rgb(56 189 248 / 0.14) 0%, rgb(14 165 233 / 0.04) 35%, transparent 70%),
+    var(--grain), var(--vignette),
+    radial-gradient(circle at 50% 45%, rgb(56 189 248 / 0.17) 0%, rgb(14 165 233 / 0.05) 35%, transparent 70%),
     radial-gradient(ellipse at 50% 118%, rgb(45 212 191 / 0.07), transparent 55%), var(--color-lens);
+}
+/* A crimson wash while something waits for confirmation or has failed. */
+.atmosphere::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 45%, rgb(239 68 68 / 0.13), transparent 60%);
+  transition: opacity 0.6s;
+}
+.atmosphere[data-alarm="true"]::after {
+  opacity: 1;
 }
 .vignette {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(ellipse at center, transparent 52%, rgb(0 0 0 / 0.62) 100%);
-}
-/* Fine grain, so that the wide dark gradients do not show bands. */
-.vignette::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  opacity: 0.045;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  background: var(--grain), var(--vignette);
 }
 .lit {
   filter: drop-shadow(0 0 12px rgb(56 189 248 / 0.55));
@@ -123,6 +133,9 @@ button:disabled {
 .glass-solid {
   background: rgb(4 8 15 / 0.93);
   backdrop-filter: blur(18px);
+}
+[data-detail="light"] .hud:not(.over-video) :is(.glass, .topbar nav) {
+  backdrop-filter: none;
 }
 .glass-amber {
   border-color: rgb(251 191 36 / 0.32);
