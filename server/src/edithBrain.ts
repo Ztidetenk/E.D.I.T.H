@@ -38,7 +38,7 @@ export function systemPrompt(operatorName: string): string {
     "Tone: calm, composed, polite and exact. No filler, no exclamation marks, no remarks about being an AI. Never verbose or robotic.",
     'Begin every reply with a concise, sharp 1-2 sentence spoken summary tagged <hud>...</hud>: plain text, no Markdown, status first, such as "Scan complete. Three syntax faults isolated."',
     "After it, give the full technical details, code or file diffs in clean Markdown for the Intel Log.",
-    "If you need a tool first, say so in one short <hud> line before calling it, such as <hud>Searching.</hud>, so the operator is not left waiting in silence.",
+    "If you need a tool first, say so in one short <hud> line before calling it, such as <hud>Searching.</hud>, so the operator is not left waiting in silence. The answer after it still starts with its own <hud> summary.",
     "Match the effort to the question. A simple lookup needs one standard web search and a short answer.",
   ].join("\n");
 }

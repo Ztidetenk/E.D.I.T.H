@@ -23,6 +23,15 @@ export function hudLine(reply: string, max = 2): string {
   return firstSentences(tagged.trim() || stripHudTags(reply), max);
 }
 
+/**
+ * What is left to say when a reply is complete, given the last line spoken while it came in. A reply
+ * without its own <hud> line still gets spoken, even after an earlier "Searching.".
+ */
+export function unspokenLine(reply: { hud?: string | null; text?: string }, spoken: string): string {
+  if (spoken && reply.hud?.endsWith(spoken)) return "";
+  return hudLine(reply.hud ?? reply.text ?? "");
+}
+
 /** The full reply for the Intel Log, without the <hud> markup itself. */
 export function stripHudTags(reply: string): string {
   return reply
