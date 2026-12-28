@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./protocol": "./protocol.ts",
-    "./gate": "./gate.ts"
+    "./gate": "./gate.ts",
+    "./telemetry": "./telemetry.ts"
   }
 }

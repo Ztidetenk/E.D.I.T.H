@@ -4,6 +4,7 @@ import type { Config } from "./config.ts";
 import type { EdithBrain } from "./edithBrain.ts";
 import { gateModule } from "./gate/module.ts";
 import type { Hub } from "./hub.ts";
+import { telemetry } from "./telemetry/index.ts";
 
 export interface ServerContext {
   app: Express;
@@ -17,4 +18,4 @@ export interface ServerContext {
 export type ServerModule = (context: ServerContext) => void | (() => void);
 
 /** Features on top of the core. Each lives in its own folder and adds one line here. */
-export const modules: ServerModule[] = [gateModule];
+export const modules: ServerModule[] = [gateModule, telemetry];

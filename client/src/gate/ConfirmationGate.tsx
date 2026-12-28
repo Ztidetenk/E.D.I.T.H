@@ -52,7 +52,6 @@ function GateDialog({ confirmation, waitingCount, answer, listening }: DialogPro
         ref={dialog}
         className="gate__panel"
         role="alertdialog"
-        aria-modal="true"
         aria-labelledby="gate-title"
         aria-describedby="gate-action gate-reasons"
         tabIndex={-1}
