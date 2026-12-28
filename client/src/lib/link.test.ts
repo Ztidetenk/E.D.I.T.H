@@ -74,3 +74,10 @@ test("the route shown is the one the server reports", () => {
   expect(getHud().route?.tier).toBe("HEAVY");
   expect(getHud().feed.at(-1)).toMatchObject({ name: "Route", detail: "OPUS 5.6 [HIGH] Mentions a file" });
 });
+
+test("a spoken line shows at once and leaves the reply's text", () => {
+  apply({ type: "brain.start", requestId: "a", prompt: "standings" });
+  apply({ type: "brain.delta", requestId: "a", text: "<hud>Searching.</hud> The" });
+  apply({ type: "brain.hud", requestId: "a", hud: "Searching." });
+  expect(last()).toMatchObject({ hud: "Searching.", text: "The", status: "running" });
+});

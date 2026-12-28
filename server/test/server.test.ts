@@ -80,7 +80,7 @@ test("streams a prompt back over the WebSocket", async () => {
   const types = hud.received.map((m) => m.type).filter((type) => type.startsWith("brain."));
   expect(types).toEqual([
     "brain.start", "brain.route", "brain.session", "brain.tool", "brain.toolResult",
-    "brain.delta", "brain.delta", "brain.delta", "brain.result",
+    "brain.delta", "brain.delta", "brain.hud", "brain.delta", "brain.timing", "brain.result",
   ]);
   expect(hud.received.find(is("brain.tool"))).toMatchObject({ name: "Read", target: "a.txt" });
 });

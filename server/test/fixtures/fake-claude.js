@@ -20,7 +20,10 @@ if (args[0] === "--version") {
   if (answer === "hang") setInterval(() => {}, 1000);
   else print({ type: "result", subtype: "success", is_error: false, result: answer });
 } else {
-  const prompt = readFileSync(0, "utf8");
+  const input = readFileSync(0, "utf8");
+  // A spare that was never used.
+  if (!input) process.exit();
+  const prompt = JSON.parse(input).message.content;
   if (process.env.FAKE_CLAUDE_LOG) {
     appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, prompt, env: process.env }) + "\n");
   }

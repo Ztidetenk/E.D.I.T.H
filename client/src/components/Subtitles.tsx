@@ -8,7 +8,7 @@ import { useHud, type Exchange } from "../lib/store";
 function lineOf(e: Exchange): string {
   if (e.status === "error") return e.error ?? "The command failed.";
   if (e.status === "cancelled") return "Command stopped.";
-  if (e.status === "running" && !/<\/hud>/i.test(e.text)) return "";
+  if (e.status === "running" && e.hud === null) return "";
   return hudLine(e.hud ?? e.text);
 }
 

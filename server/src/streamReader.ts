@@ -12,6 +12,8 @@ export class StreamReader {
   #requestId: string;
   #sessionId = "";
   #answers: string[] = [];
+  /** Streamed text that may still become a whole <hud> block. */
+  #unspoken = "";
 
   constructor(requestId: string) {
     this.#requestId = requestId;
@@ -64,9 +66,8 @@ export class StreamReader {
 
     if (message.type === "stream_event" && !fromSubagent) {
       const delta = isObject(message.event) ? message.event.delta : null;
-      return isObject(delta) && delta.type === "text_delta" && typeof delta.text === "string"
-        ? [{ type: "brain.delta", requestId, text: delta.text }]
-        : [];
+      if (!isObject(delta) || delta.type !== "text_delta" || typeof delta.text !== "string") return [];
+      return [{ type: "brain.delta", requestId, text: delta.text }, ...this.#takeHud(delta.text)];
     }
 
     if (message.type === "assistant" || message.type === "user") {
@@ -128,6 +129,15 @@ export class StreamReader {
       };
     }
     return [];
+  }
+
+  #takeHud(text: string): BrainEvent[] {
+    this.#unspoken += text;
+    const end = this.#unspoken.toLowerCase().lastIndexOf("</hud>");
+    if (end === -1) return [];
+    const { hud } = splitHud(this.#unspoken.slice(0, end + "</hud>".length));
+    this.#unspoken = this.#unspoken.slice(end + "</hud>".length);
+    return hud ? [{ type: "brain.hud", requestId: this.#requestId, hud }] : [];
   }
 }
 
