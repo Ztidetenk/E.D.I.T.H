@@ -5,7 +5,7 @@ import { onServerMessage, submitCommand } from "../lib/link";
 import { hudLine } from "../lib/speech";
 import { runSpokenProtocol } from "../protocols";
 import { reticle, setCommand, setHud } from "../lib/store";
-import { speak, stopSpeaking } from "./speech";
+import { onSpeakingChange, speak, stopSpeaking } from "./speech";
 import { useVoice } from "./useVoice";
 
 // The gate asks its question through E.D.I.T.H.'s voice, so the microphone is paused meanwhile.
@@ -41,6 +41,14 @@ export function useVoiceLink() {
   const { state, meter } = voice;
 
   useEffect(() => setHud({ listening: state !== "off" }), [state]);
+
+  useEffect(() => {
+    const stop = onSpeakingChange((speaking) => setHud({ speaking }));
+    return () => {
+      stop();
+      setHud({ speaking: false });
+    };
+  }, []);
 
   useEffect(() => {
     if (!meter) return;

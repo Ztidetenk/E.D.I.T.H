@@ -157,7 +157,7 @@ test("hands a prompt to E.D.I.T.H. and refuses a second one while she works", as
   const hud = await start([{ id: "AUDIT", name: "Audit", steps: [{ prompt: "check it" }] }], "hang");
   hud.trigger("AUDIT");
   expect((await hud.next("brain.start")).prompt).toBe("check it");
-  expect(await hud.next("protocol.finished")).toMatchObject({ outcome: "done", hud: null });
+  expect(await hud.next("protocol.finished")).toMatchObject({ outcome: "done", message: "Audit started.", hud: null });
   hud.trigger("AUDIT");
   expect((await hud.next("protocol.refused")).message).toContain("still working");
 });

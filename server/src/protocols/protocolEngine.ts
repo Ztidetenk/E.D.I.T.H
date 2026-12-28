@@ -11,6 +11,8 @@ export interface StepResult {
   text?: string;
   /** Replaces the usual spoken line. Null says nothing, because the step speaks for itself. */
   hud?: string | null;
+  /** The step only set work going, so the protocol must not be called complete. */
+  underway?: boolean;
 }
 
 /** Each action throws a readable error when it fails, and ends early once `signal` is aborted. */
@@ -71,7 +73,8 @@ export class ProtocolEngine {
   async #execute(protocol: Protocol, actions: ProtocolActions, signal: AbortSignal): Promise<void> {
     const { id, name } = protocol;
     const texts: string[] = [];
-    let hud: string | null = `${name} complete.`;
+    let ending = `${name} complete.`;
+    let hud: string | null | undefined;
     let end: Pick<ProtocolFinished, "outcome" | "message" | "hud">;
     try {
       const result = await this.#gate.runProtocol(
@@ -85,11 +88,12 @@ export class ProtocolEngine {
             const output = await actions.run(step, signal);
             if (output.text) texts.push(output.text);
             if (output.hud !== undefined) hud = output.hud;
+            if (output.underway) ending = `${name} started.`;
           }
         },
       );
       end = result.ran
-        ? { outcome: "done", message: `${name} complete.`, hud }
+        ? { outcome: "done", message: ending, hud: hud === undefined ? ending : hud }
         : { outcome: "aborted", message: signal.aborted ? "Stopped." : abortReason(result.outcome), hud: null };
     } catch (error) {
       if (error instanceof StepError && error.text) texts.push(error.text);

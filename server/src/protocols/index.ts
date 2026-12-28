@@ -51,7 +51,7 @@ export const protocols: ServerModule = ({ hub, brain, link, config }) => {
             const { id } = await drones.deploy(step.drone, step);
             // Opens the new terminal, but only on the HUD that asked for it.
             client.send({ type: "drone.deployed", id } as { type: string });
-            return {};
+            return { underway: step.prompt !== undefined };
           }
           case "command": {
             const result = await gate.runCommand(
@@ -73,7 +73,7 @@ export const protocols: ServerModule = ({ hub, brain, link, config }) => {
             signal.removeEventListener("abort", cancel);
             if (rejection) throw new Error(rejection.message);
             // From here on it is an ordinary E.D.I.T.H. command, with its own reply and stop button.
-            return { hud: null };
+            return { hud: null, underway: true };
           }
         }
       },

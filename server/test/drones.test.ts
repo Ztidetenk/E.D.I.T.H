@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { childEnv } from "../src/childEnv.ts";
 import { DroneManager } from "../src/drones/droneManager.ts";
 import { connectDrones } from "../src/drones/droneSocket.ts";
+import { loadTerminals } from "../src/drones/terminal.ts";
 import { launchCommand } from "../src/drones/launch.ts";
 import { parsePs, treeOf } from "../src/drones/processTree.ts";
 import { parseDroneMessage, type DroneServerMessage } from "@edith/shared/drones";
@@ -146,6 +147,38 @@ describe.runIf(!posix)("drone sessions on Windows", () => {
       outside.kill();
     }
   }, 120_000);
+});
+
+describe("when a terminal misbehaves", () => {
+  const broken = () => loadTerminals(() => Promise.reject(new Error("no native module")));
+
+  it("falls back to a simple shell when node-pty cannot load, and the kill switch still works", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const m = manager({ terminals: broken, launch: (_kind, env) => launchCommand("shell", env) });
+    const d = await m.deploy("shell");
+    expect(d.limited).toBe(true);
+    m.write(d.id, "echo simX\x7fple-mode\r");
+    // Once as typed, once as output.
+    await until(() => m.replay(d.id).data.split("ple-mode").length > 2, 30_000);
+    expect(m.replay(d.id).data).toContain("simple-mode");
+    expect(await m.standDown()).toEqual({ stopped: 1, failed: 0 });
+    await expect(m.deploy("claude")).rejects.toThrow("real terminal");
+  }, 60_000);
+
+  it("survives a resize or a key press that arrives as the program ends", async () => {
+    const late = () => {
+      throw new Error("Cannot resize a pty that has already exited");
+    };
+    const pty = { pid: 0, write: late, resize: late, kill() {}, onData() {}, onExit: (l: (e: { exitCode: number }) => void) => void (end = l) };
+    let end: (e: { exitCode: number }) => void = () => {};
+    const m = manager({ terminals: async () => ({ limited: false, spawn: () => pty }) });
+    const d = await m.deploy("shell");
+    expect(() => m.resize(d.id, 80, 24)).not.toThrow();
+    expect(() => m.write(d.id, "x")).not.toThrow();
+    end({ exitCode: 0 });
+    expect(m.list()[0]!.status).toBe("offline");
+    expect(() => m.resize(d.id, 80, 24)).not.toThrow();
+  });
 });
 
 describe("messages and process lists", () => {
