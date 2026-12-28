@@ -12,7 +12,7 @@ export function AllowedControl() {
       label={auto ? 'Approvals: auto-approve is on' : 'Approvals'}
       icon={auto ? ShieldOff : ShieldCheck}
       buttonClass={auto ? 'bg-amber/15! text-amber!' : ''}
-      className="w-96 max-w-[90vw] py-3 pr-2 pl-3.5"
+      className="w-96 max-w-[90vw] bg-[#04080f]! py-3 pr-2 pl-3.5"
     >
       <div className="mb-3 border-b border-white/[0.06] pr-2 pb-3">
         <Switch on={auto} onChange={(on) => sendMessage({ type: 'gate.auto', on })}>
@@ -27,7 +27,7 @@ export function AllowedControl() {
       <p className="micro mb-2">Always allowed</p>
       {allowed.length === 0 ? (
         <p className="pr-2 text-xs leading-relaxed text-slate-400">
-          Nothing yet. E.D.I.T.H. asks each time, until you pick Always allow on a question.
+          Nothing yet. Pick Always allow on a question to add it here.
         </p>
       ) : (
         <ul className="max-h-[50vh] overflow-y-auto">
