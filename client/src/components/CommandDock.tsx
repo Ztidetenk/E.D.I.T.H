@@ -67,7 +67,6 @@ function CommandBar() {
   const ready = useHud(canCommand);
   const running = useHud(isRunning);
   const continueSession = useHud((s) => s.continueSession);
-  const sessionId = useHud((s) => s.sessionId);
   const attachFrame = useHud((s) => s.attachFrame);
   const feed = useFeed();
   const live = feed.status === "live";
@@ -106,6 +105,8 @@ function CommandBar() {
               ? "Attach vision frame: open AR Vision or Screen Intel first"
               : look
                 ? "Your command asks E.D.I.T.H. to look, so the picture goes along"
+                : feed.kind === "screen"
+                ? "Attach vision frame: while on, each command sends one picture of your shared screen"
                 : "Attach vision frame: sends one picture with your next command"
           }
           onClick={() => setHud({ attachFrame: !attachFrame })}
@@ -116,8 +117,12 @@ function CommandBar() {
           type="button"
           className="icon-btn"
           aria-pressed={continueSession}
-          aria-label="Continue session"
-          title={sessionId ? `Continue session ${sessionId}` : "Continue your most recent Claude Code session"}
+          aria-label="Remember this conversation"
+          title={
+            continueSession
+              ? "E.D.I.T.H. remembers this conversation. Click to start a new one with your next command"
+              : "Your next command starts a new conversation. Click to stay in this one"
+          }
           onClick={() => setHud({ continueSession: !continueSession })}
         >
           <History />

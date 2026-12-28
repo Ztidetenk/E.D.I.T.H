@@ -20,6 +20,11 @@ if (args[0] === "--version") {
   if (answer === "hang") setInterval(() => {}, 1000);
   else print({ type: "result", subtype: "success", is_error: false, result: answer });
 } else {
+  // Claude Code looks for the session before it reads a prompt.
+  if (scenario === "lost-session" && args.includes("--resume")) {
+    console.error("No conversation found with session ID: x");
+    process.exit(1);
+  }
   const input = readFileSync(0, "utf8");
   // A spare that was never used.
   if (!input) process.exit();

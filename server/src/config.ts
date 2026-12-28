@@ -17,6 +17,8 @@ export interface Config {
   protocolsFile: string;
   /** What the operator always allows. Defaults to .edith/allowed.json in the home folder. */
   allowedFile?: string;
+  /** Which conversation to go on with. Defaults to .edith/conversation.json in the home folder. */
+  conversationFile?: string;
 }
 
 export function loadConfig(): Config {

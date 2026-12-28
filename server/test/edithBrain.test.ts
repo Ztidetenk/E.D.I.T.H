@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "vitest";
 import type { BrainEvent } from "@edith/shared/protocol";
+import { Conversation } from "../src/conversation.ts";
 import { EdithBrain } from "../src/edithBrain.ts";
 import type { LinkMonitor } from "../src/linkMonitor.ts";
 import { StreamReader } from "../src/streamReader.ts";
@@ -70,7 +71,7 @@ test("has a process ready for quick prompts, but not for heavy ones", async () =
   const events: BrainEvent[] = [];
   const brain = new EdithBrain(link, tmpdir(), "Peter", (event) => events.push(event));
   const ask = async (requestId: string, tier: "SEARCH" | "HEAVY") => {
-    expect(await brain.prompt({ type: "brain.prompt", requestId, text: "hi", tier })).toBeNull();
+    expect(await brain.prompt({ type: "brain.prompt", requestId, text: "hi", tier, continueLatest: true })).toBeNull();
     await expect
       .poll(() => events.some((e) => e.type === "brain.result" && e.requestId === requestId), { timeout: 4000 })
       .toBe(true);
@@ -130,4 +131,41 @@ test("starts nothing once it has stopped", () => {
   // A login check that was still running reports that Claude is ready.
   brain.prepare();
   expect(launches).toBe(0);
+});
+
+test("every model answers in the same conversation, from a ready process where there is one", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "edith-talk-"));
+  process.env.FAKE_CLAUDE_LOG = path.join(dir, "log");
+  const events: BrainEvent[] = [];
+  const brain = new EdithBrain(link, tmpdir(), "Peter", (event) => events.push(event));
+  try {
+    brain.prepare();
+    for (const [requestId, tier] of [["a", "FAST"], ["b", "SEARCH"], ["c", "HEAVY"], ["d", "FAST"]] as const) {
+      await brain.prompt({ type: "brain.prompt", requestId, text: "hi", tier, continueLatest: true });
+      await expect.poll(() => events.some((e) => e.type === "brain.result" && e.requestId === requestId), { timeout: 4000 }).toBe(true);
+    }
+    const runs = readFileSync(process.env.FAKE_CLAUDE_LOG, "utf8").trim().split("\n").map((line) => JSON.parse(line).args);
+    const session = "11111111-1111-4111-8111-111111111111";
+    expect(runs[0]).not.toContain("--resume");
+    for (const args of runs.slice(1)) expect(args.slice(-2)).toEqual(["--resume", session]);
+    const lines = events.flatMap((e) => (e.type === "brain.timing" ? [/ready|new/.exec(e.line)![0]] : []));
+    expect(lines).toEqual(["ready", "ready", "new", "ready"]);
+  } finally {
+    brain.stop();
+    delete process.env.FAKE_CLAUDE_LOG;
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+}, 15_000);
+
+test("starts a new conversation when the old one was deleted", async () => {
+  process.env.FAKE_CLAUDE = "lost-session";
+  const events: BrainEvent[] = [];
+  const conversation = new Conversation();
+  conversation.set("22222222-2222-4222-8222-222222222222");
+  const brain = new EdithBrain(link, tmpdir(), "Peter", (event) => events.push(event), undefined, conversation);
+  await brain.prompt({ type: "brain.prompt", requestId: "r1", text: "hi", continueLatest: true });
+  await expect.poll(() => events.some((e) => e.type === "brain.result"), { timeout: 4000 }).toBe(true);
+  expect(events.some((e) => e.type === "brain.error")).toBe(false);
+  expect(conversation.sessionId).toBe("11111111-1111-4111-8111-111111111111");
+  brain.stop();
 });

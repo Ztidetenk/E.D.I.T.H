@@ -46,8 +46,9 @@ export interface HudState {
   operator: string;
   telemetry: TelemetryMessage | null;
   command: string;
+  /** The next command knows what was said before. Off starts a new conversation, then turns back on. */
   continueSession: boolean;
-  /** Send the current camera or screen frame with the next command. Clears once sent. */
+  /** Send the current camera or screen frame along. Clears once sent, but stays for a shared screen. */
   attachFrame: boolean;
   sessionId: string | null;
   exchanges: Exchange[];
@@ -116,7 +117,7 @@ let state: HudState = {
   operator: "Operator",
   telemetry: null,
   command: "",
-  continueSession: false,
+  continueSession: true,
   attachFrame: false,
   sessionId: null,
   exchanges: [],
