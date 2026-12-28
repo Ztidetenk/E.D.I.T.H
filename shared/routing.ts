@@ -13,7 +13,7 @@ export interface TierModel {
 
 export const TIERS: Record<Tier, TierModel> = {
   FAST: { model: "claude-haiku-5-5", effort: "low", pick: "HAIKU", badge: "HAIKU 5.5 [FAST]" },
-  SEARCH: { model: "claude-sonnet-5-6", effort: "medium", pick: "SONNET", badge: "SONNET 5.6 [SEARCH]" },
+  SEARCH: { model: "claude-sonnet-5-6", effort: "low", pick: "SONNET", badge: "SONNET 5.6 [SEARCH]" },
   HEAVY: { model: "claude-opus-5-6", effort: "high", pick: "OPUS 5.6 HIGH", badge: "OPUS 5.6 [HIGH]" },
 };
 

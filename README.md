@@ -91,7 +91,7 @@ Every prompt gets a model and an effort level, still through your own `claude` l
 | Tier | Model and effort | For |
 | - | - | - |
 | `FAST` | Haiku 5.5, low | Short questions, definitions, greetings, checks of your directives |
-| `SEARCH` | Sonnet 5.6, medium | Web searches, news, summaries, explanations, advice |
+| `SEARCH` | Sonnet 5.6, low | Web searches, news, summaries, explanations, advice |
 | `HEAVY` | Opus 5.6, high | Code, building, files, bugs, and anything with a picture |
 
 The wording decides, in under a millisecond. When rules clash, the first match in `route()` in `server/src/modelRouter.ts` wins: "search for the latest build tools" is a search, "search this repo" is coding work. A prompt without a clear signal goes to Sonnet. If the HUD sends `classify: true`, Haiku decides those instead, and Sonnet takes over when it needs more than 3 seconds.
