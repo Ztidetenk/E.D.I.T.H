@@ -51,7 +51,7 @@ export interface BrainPrompt {
   text: string;
   /** Resume this session. Wins over `continueLatest`. */
   sessionId?: string;
-  /** Continue the most recent session in the working folder. */
+  /** Go on with E.D.I.T.H.'s conversation, also after a restart. Without it, a new conversation starts. */
   continueLatest?: boolean;
   /** The model picked on the HUD. Without it the server chooses one. */
   tier?: Tier;

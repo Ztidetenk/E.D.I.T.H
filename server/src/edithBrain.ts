@@ -5,6 +5,7 @@ import { type Tier, TIERS } from "@edith/shared/routing";
 import { childEnv } from "./childEnv.ts";
 import { spawnClaude, stopClaude } from "./claudeCli.ts";
 import type { LinkMonitor } from "./linkMonitor.ts";
+import { Conversation, SESSION_ID } from "./conversation.ts";
 import { classify, route } from "./modelRouter.ts";
 import { RunTiming } from "./runTiming.ts";
 import { StreamReader } from "./streamReader.ts";
@@ -20,8 +21,6 @@ export interface LaunchExtras {
 
 /** Lets a module add to every `claude -p` run. Throwing refuses the prompt with that message. */
 export type LaunchExtension = (info: { cliVersion: string }) => LaunchExtras;
-
-const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export interface SilenceLimits {
   /** Without any output while the model should be answering. */
@@ -69,6 +68,8 @@ interface Run {
 interface Started {
   child: ChildProcess;
   extras: LaunchExtras[];
+  /** The session it has loaded, or null for a new one. */
+  sessionId: string | null;
 }
 
 /**
@@ -99,10 +100,7 @@ export class EdithBrain {
   #stopped = false;
   #starting: { requestId: string; abort: AbortController } | null = null;
   #lastTier: Tier | null = null;
-  /** The latest session that did more than answer a quick question. */
-  #workSession: string | null = null;
-  /** A quick question asked in a session of its own since then. */
-  #quickSession: string | null = null;
+  #conversation: Conversation;
 
   constructor(
     link: LinkMonitor,
@@ -110,7 +108,9 @@ export class EdithBrain {
     operatorName: string,
     emit: (event: BrainEvent) => void,
     limits = LIMITS,
+    conversation = new Conversation(),
   ) {
+    this.#conversation = conversation;
     this.#limits = limits;
     this.#link = link;
     this.#cwd = cwd;
@@ -169,10 +169,13 @@ export class EdithBrain {
     stopClaude(this.#run.child);
   }
 
-  /** Starts what the next quick prompt needs, so that it skips the start-up. Call it once Claude is ready. */
+  /**
+   * Starts what the next quick prompt needs, so that it skips the start-up. Call it once Claude is ready.
+   * A spare loads the conversation when it starts, so it must not start before the last run has finished.
+   */
   prepare(): void {
     // A login check or a run can still finish after the server has stopped.
-    if (this.#stopped) return;
+    if (this.#stopped || this.#run) return;
     const { claude, status } = this.#link;
     if (status.state !== "ready" || !claude) return this.dropSpares();
     this.#spareTimer ??= setInterval(() => {
@@ -183,7 +186,7 @@ export class EdithBrain {
       if (this.#spares.has(tier)) continue;
       let spare: Started;
       try {
-        spare = this.#start(tier, [], status.cliVersion ?? "");
+        spare = this.#start(tier, this.#conversation.sessionId, [], status.cliVersion ?? "");
       } catch {
         return; // The next prompt meets the same problem and reports it.
       }
@@ -201,7 +204,7 @@ export class EdithBrain {
   }
 
   #endSpares(): void {
-    // Without a prompt, the end of stdin makes them leave by themselves.
+    // Without a prompt, the end of stdin makes them leave by themselves. They add nothing to the session.
     for (const { child } of this.#spares.values()) child.stdin!.end();
     this.#spares.clear();
   }
@@ -235,25 +238,14 @@ export class EdithBrain {
   }
 
   /**
-   * Continuing means resuming the same session with whichever model was chosen. The exception is heavy
-   * work right after a separate quick question: it goes back to the session with the coding context.
+   * Every model takes its turns in the same session, so none of them misses what another one said.
+   * `--continue` is not used: it would pick up any Claude Code session in the folder, such as a drone's.
    */
-  #sessionFor(request: BrainPrompt, tier: Tier): string | undefined {
-    const asked = request.sessionId ?? (request.continueLatest ? this.#quickSession : null);
-    if (tier === "HEAVY" && this.#workSession && asked && asked === this.#quickSession) return this.#workSession;
-    return request.sessionId;
+  #sessionFor(request: BrainPrompt): string | null {
+    return request.sessionId ?? (request.continueLatest ? this.#conversation.sessionId : null);
   }
 
-  #rememberSession(sessionId: string, tier: Tier): void {
-    if (tier === "FAST" && sessionId !== this.#workSession) {
-      this.#quickSession = sessionId;
-    } else {
-      this.#workSession = sessionId;
-      this.#quickSession = null;
-    }
-  }
-
-  #start(tier: Tier, more: string[], cliVersion: string): Started {
+  #start(tier: Tier, sessionId: string | null, more: string[], cliVersion: string): Started {
     const { model, effort } = TIERS[tier];
     const args = [
       "-p",
@@ -279,6 +271,7 @@ export class EdithBrain {
       ...this.#link.printArgs,
       ...(tier === "HEAVY" ? [] : QUICK_ARGS),
       ...more,
+      ...(sessionId ? ["--resume", sessionId] : []),
     ];
     // Set in the operator's shell, this variable would win over --effort.
     let extraEnv: Record<string, string> = { CLAUDE_CODE_EFFORT_LEVEL: effort };
@@ -294,10 +287,16 @@ export class EdithBrain {
     // Reported when the process closes. A process that dies early also closes stdin.
     child.on("error", () => {});
     child.stdin!.on("error", () => {});
-    return { child, extras };
+    return { child, extras, sessionId };
   }
 
-  #launch(request: BrainPrompt, chosen: Route, cliVersion: string, asked: number): void {
+  #launch(
+    request: BrainPrompt,
+    chosen: Route,
+    cliVersion: string,
+    asked: number,
+    sessionId = this.#sessionFor(request),
+  ): void {
     const { model, effort } = TIERS[chosen.tier];
     const args: string[] = [];
     let prompt = chosen.text;
@@ -307,13 +306,12 @@ export class EdithBrain {
       // Without this, reading outside the working folder is denied.
       args.push("--add-dir", FRAME_DIR);
     }
-    const sessionId = this.#sessionFor(request, chosen.tier);
-    if (sessionId) args.push("--resume", sessionId);
-    else if (request.continueLatest) args.push("--continue");
 
     const { requestId } = request;
-    const spare = args.length === 0 ? this.#takeSpare(chosen.tier) : null;
-    const { child, extras } = spare ?? this.#start(chosen.tier, args, cliVersion);
+    const spare = args.length === 0 ? this.#takeSpare(chosen.tier, sessionId) : null;
+    // The others would miss this turn. prepare() starts new ones after it.
+    this.#endSpares();
+    const { child, extras } = spare ?? this.#start(chosen.tier, sessionId, args, cliVersion);
     const timing = new RunTiming(`${model} ${effort}, ${spare ? "ready" : "new"} process`, asked);
     timing.mark("sent");
     const run: Run = { requestId, child, cancelled: false };
@@ -358,7 +356,7 @@ export class EdithBrain {
       if (isModelRequest(line)) timing.countRequest();
       for (const event of reader.read(line)) {
         timing.note(event);
-        if (event.type === "brain.session") this.#rememberSession(event.sessionId, chosen.tier);
+        if (event.type === "brain.session") this.#conversation.set(event.sessionId);
         this.#emit(event);
       }
       if (reader.result) timing.mark("answer");
@@ -372,6 +370,18 @@ export class EdithBrain {
     child.on("close", (exitCode) => {
       this.#run = null;
       clearTimeout(watchdog);
+      const lost = sessionId !== null && !verified && !run.cancelled && NO_SESSION.test(`${stderr}\n${reader.result?.message ?? ""}`);
+      if (lost && !this.#stopped) {
+        // Claude Code deletes old sessions. Without this, every later command would fail the same way.
+        console.warn("[brain] the last conversation no longer exists, so a new one starts");
+        this.#conversation.set(null);
+        try {
+          this.#launch(request, chosen, cliVersion, asked, null);
+          return;
+        } catch (error) {
+          stderr = error instanceof Error ? error.message : String(error);
+        }
+      }
       this.prepare();
       const fail = (code: BrainErrorCode, message: string) =>
         this.#emit({ type: "brain.error", requestId, code, message });
@@ -407,8 +417,9 @@ export class EdithBrain {
     });
   }
 
-  #takeSpare(tier: Tier): Started | null {
+  #takeSpare(tier: Tier, sessionId: string | null): Started | null {
     const spare = this.#spares.get(tier);
+    if (spare?.sessionId !== sessionId) return null;
     this.#spares.delete(tier);
     return spare && spare.child.exitCode === null && spare.child.signalCode === null ? spare : null;
   }
@@ -431,6 +442,8 @@ export class EdithBrain {
     });
   }
 }
+
+const NO_SESSION = /No conversation found/i;
 
 function isModelRequest(line: string): boolean {
   return /"subtype":\s*"status"/.test(line) && /"status":\s*"requesting"/.test(line);

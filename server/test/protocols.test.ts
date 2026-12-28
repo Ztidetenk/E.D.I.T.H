@@ -65,7 +65,7 @@ async function start(protocols: object[], scenario = "ok") {
   const save = (list: object[]) => writeFileSync(protocolsFile, JSON.stringify({ protocols: list }));
   save(protocols);
   server = await startServer(
-    { port, clientPort, operatorName: "Peter", workdir: dir, claudeBin: fake, vaultPath: dir, protocolsFile },
+    { port, clientPort, operatorName: "Peter", workdir: dir, conversationFile: path.join(dir, "conversation.json"), claudeBin: fake, vaultPath: dir, protocolsFile },
     modules,
   );
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { origin: `http://127.0.0.1:${clientPort}` });

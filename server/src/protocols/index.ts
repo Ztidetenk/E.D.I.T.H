@@ -69,7 +69,7 @@ export const protocols: ServerModule = ({ hub, brain, link, config }) => {
             const requestId = randomUUID();
             const cancel = () => brain.cancel(requestId);
             signal.addEventListener("abort", cancel, { once: true });
-            const rejection = await brain.prompt({ type: "brain.prompt", requestId, text: step.prompt });
+            const rejection = await brain.prompt({ type: "brain.prompt", requestId, text: step.prompt, continueLatest: true });
             signal.removeEventListener("abort", cancel);
             if (rejection) throw new Error(rejection.message);
             // From here on it is an ordinary E.D.I.T.H. command, with its own reply and stop button.

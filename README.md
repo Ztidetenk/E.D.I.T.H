@@ -85,7 +85,8 @@ Tracking runs in the page. The first use downloads two MediaPipe models (5 MB) f
 Pictures stay in the page. One frame, at most 1280 pixels wide, goes to Claude Code only when you:
 
 - press SCAN TARGET or SCAN SCREEN, or say "scan this";
-- turn on "Attach vision frame" (the eye in the command bar), which counts for one command;
+- send any command while Screen Intel is sharing. The eye in the command bar turns this off;
+- turn on the eye in AR Vision, which counts for one command;
 - send a command that asks for it, such as "look at my screen and fix this", while the picture is live.
 
 `@mediapipe/tasks-vision` is pinned to 0.10.35. From 1.0.0 on it sends usage metrics to Google and has no switch for that. The runtime is served from the installed package, not from the CDN in the spec.
@@ -104,7 +105,7 @@ The wording decides, in under a millisecond. When rules clash, the first match i
 
 To choose yourself, pick a model on the HUD, or start the prompt with "use opus to ..." or `/opus ...` (also `sonnet` and `haiku`), which wins over the HUD.
 
-Continuing a session keeps one conversation, whichever models take turns in it. If you ask a quick question outside of it and then continue with heavy work, that work goes back to the earlier session. The server forgets this when it restarts.
+All commands and protocol prompts share one conversation, whichever models take turns in it. It survives a restart: the server keeps its id in `.edith/conversation.json` in your home folder. To start a new one, click the clock in the command bar before your next command. Drones have conversations of their own.
 
 Prompts in Stark Protocols are always routed by their wording. Drones use the model set in Claude Code.
 
@@ -148,7 +149,7 @@ The socket messages carry the same information as the spec's contract under diff
 | - | - |
 | `edith:prompt`, `edith:abort` | `brain.prompt`, `brain.cancel` |
 | `visionImageBase64` | `frame` with `mediaType` and `data` |
-| `continueSession` | `sessionId`, or `continueLatest` when the HUD has none yet |
+| `continueSession` | `continueLatest`. The server knows which session that is. `sessionId` picks another one |
 | `system:status`, `system:auth_error` | `hello` and `status` |
 | `edith:state` | The HUD works it out from the `brain.*` events |
 | `edith:text_delta`, `edith:tool_use` | `brain.delta`, `brain.tool` |
@@ -166,7 +167,7 @@ The socket messages carry the same information as the spec's contract under diff
 ## Speed
 
 - Haiku and Sonnet runs get the basic tools only (shell, files, web search). They skip your MCP servers, connectors and skills, because Claude Code waits for every server to start before it answers. Opus runs still load everything.
-- One idle Claude process each for Haiku and Sonnet is kept ready, about 100 MB each. They are replaced after every command and every 30 minutes.
+- One idle Claude process each for Haiku and Sonnet is kept ready with the conversation loaded, about 100 MB each. They are replaced after every command and every 30 minutes.
 - E.D.I.T.H. speaks each `<hud>` line as soon as it is complete, not at the end of the reply.
 - Every command prints a `[timing]` line in the terminal and the feed, with the seconds since it was sent. It never contains your prompt.
 

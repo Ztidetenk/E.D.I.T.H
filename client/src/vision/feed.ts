@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { setHud } from "../lib/store";
 import type { VisionFrame } from "@edith/shared/protocol";
 import { MAX_FRAME_LENGTH } from "@edith/shared/protocol";
 
@@ -46,11 +47,15 @@ export function setFeedVideo(element: HTMLVideoElement | null) {
 }
 
 export function firstFrameArrived() {
-  if (feed.status === "starting") set({ ...feed, status: "live" });
+  if (feed.status !== "starting") return;
+  set({ ...feed, status: "live" });
+  // Whoever shares a screen and asks "can you see this?" expects an answer about the screen.
+  setHud({ attachFrame: feed.kind === "screen" });
 }
 
 function release() {
   run++;
+  setHud({ attachFrame: false });
   feed.stream?.getTracks().forEach((track) => track.stop());
 }
 
