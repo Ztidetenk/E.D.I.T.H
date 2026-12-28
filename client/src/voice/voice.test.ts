@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VoiceListener, type ListenerState } from "./listener";
 import { checkSupport, createLocalRecognition, type Recognition } from "./onDevice";
 import { isStandDown, withoutName } from "./phrases";
-import { watchTalkKey } from "./talkKey";
+import { keyLabel, readTalkKey, watchTalkKey, type TalkKey } from "./talkKey";
 import { pickNatural, pickVoice, sentences, speechParts } from "./speech";
 
 class FakeRecognition extends EventTarget {
@@ -177,10 +177,11 @@ describe("listener", () => {
 describe("talk key", () => {
   const key = (type: string, code: string, extra: object = {}) =>
     Object.assign(new Event(type, { cancelable: true }), { code, key: code === "Space" ? " " : "Control", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, repeat: false, ...extra });
-  const setUp = () => {
+  const setUp = (talk: TalkKey = { code: "Space", ctrl: true }) => {
     const target = new EventTarget();
     const log: string[] = [];
-    watchTalkKey(() => log.push("press"), () => log.push("release"), target);
+const note = (name: string) => () => log.push(name);
+    watchTalkKey(talk, { press: note("press"), release: note("release"), cancel: note("cancel") }, target);
     const send = (e: Event) => (target.dispatchEvent(e), e.defaultPrevented);
     return { log, send };
   };
@@ -204,6 +205,48 @@ describe("talk key", () => {
     send(key("keydown", "Space", { ctrlKey: true }));
     send(new Event("blur"));
     expect(log).toEqual(["press", "release"]);
+  });
+
+  it("Right Ctrl alone talks, but stays out of shortcuts", () => {
+    vi.useFakeTimers();
+    const { log, send } = setUp({ code: "ControlRight" });
+    const ctrl = { ctrlKey: true };
+    send(key("keydown", "ControlRight", ctrl));
+    vi.advanceTimersByTime(300);
+    send(key("keydown", "ControlRight", { ...ctrl, repeat: true }));
+    expect(log).toEqual(["press"]);
+    send(key("keyup", "ControlRight"));
+    expect(log.splice(0)).toEqual(["press", "release"]);
+
+    send(key("keydown", "ControlRight", ctrl));
+    expect(send(key("keydown", "KeyC", ctrl))).toBe(false);
+    vi.advanceTimersByTime(300);
+    send(key("keyup", "ControlRight"));
+    expect(log).toEqual([]);
+
+    send(key("keydown", "ControlRight", ctrl));
+    vi.advanceTimersByTime(300);
+    send(key("keydown", "KeyC", ctrl));
+    send(key("keyup", "ControlRight"));
+    expect(log.splice(0)).toEqual(["press", "cancel"]);
+
+    send(key("keydown", "ControlRight", ctrl));
+    send(key("keyup", "ControlRight"));
+    expect(log).toEqual(["press", "release"]);
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["F8", {}, "F8"],
+    ["KeyM", { ctrlKey: true, shiftKey: true }, "Ctrl+Shift+M"],
+    ["Space", { ctrlKey: true }, "Ctrl+Space"],
+    ["ControlRight", { ctrlKey: true }, "Right Ctrl"],
+    ["KeyM", {}, null],
+    ["Enter", {}, null],
+    ["KeyC", { ctrlKey: true }, null],
+  ])("choosing %s with %j gives %s", (code, extra, label) => {
+    const read = readTalkKey(key("keydown", code, extra) as unknown as KeyboardEvent);
+    expect(typeof read === "string" ? null : keyLabel(read)).toBe(label);
   });
 });
 

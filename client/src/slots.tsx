@@ -9,6 +9,7 @@
  *   TerminalDeckSlot  drawer        -> src/drones TerminalDeck
  *   VoiceSlot         right rail    -> src/voice VoicePanel
  *   MicSlot           command dock  -> src/voice MicButton
+ *   VoiceNoticeSlot   above the dock -> src/voice VoiceNotice
  *   VoiceProvider     whole HUD     -> shares one voice link between those two
  *   GateSlot          center stage  -> the crimson confirmation gate
  *   VisionSlot        behind the HUD -> camera or shared screen
@@ -24,7 +25,7 @@ import { DronePanel, TerminalDeck } from "./drones";
 import { GatePanel } from "./gate";
 import { ProtocolPanel } from "./protocols";
 import { VisionCanvas, VisionControls } from "./vision";
-import { MicButton, VoicePanel } from "./voice";
+import { MicButton, VoiceNotice, VoicePanel } from "./voice";
 
 export const DroneSlot = DronePanel;
 export const ProtocolSlot = ProtocolPanel;
@@ -33,6 +34,7 @@ export const ScheduleSlot = SchedulePanel;
 export const TerminalDeckSlot = TerminalDeck;
 export const VoiceSlot = VoicePanel;
 export const MicSlot = MicButton;
+export const VoiceNoticeSlot = VoiceNotice;
 export { VoiceProvider } from "./voice";
 export const GateSlot = GatePanel;
 export const VisionSlot = VisionCanvas;
