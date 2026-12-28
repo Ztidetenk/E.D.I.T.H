@@ -13,7 +13,7 @@ import { TopBar } from "./components/TopBar";
 import { connect } from "./lib/link";
 import { glassOpacity, setHud, useHud } from "./lib/store";
 import { OrbitalReticle } from "./scene/OrbitalReticle";
-import { GateSlot, VisionControlSlot, VisionSlot, VoiceProvider } from "./slots";
+import { GateSlot, VisionControlSlot, VisionSlot, VoiceNoticeSlot, VoiceProvider } from "./slots";
 
 export function App() {
   const booted = useHud((s) => s.booted);
@@ -56,6 +56,7 @@ export function App() {
                 </div>
                 <Drawers />
               </div>
+              <VoiceNoticeSlot />
               <CommandDock />
             </main>
             <RightRail />

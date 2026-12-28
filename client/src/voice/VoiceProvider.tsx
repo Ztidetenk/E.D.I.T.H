@@ -1,6 +1,5 @@
 import { Mic, MicOff } from "lucide-react";
 import { createContext, useContext, type ReactNode } from "react";
-import { TALK_KEY } from "./talkKey";
 import { useVoiceLink } from "./useVoiceLink";
 
 type VoiceLink = ReturnType<typeof useVoiceLink>;
@@ -24,7 +23,6 @@ export function useTalkButton() {
   const isPress = (e: React.KeyboardEvent) => e.key === "Enter" || e.key === " ";
   return {
     type: "button" as const,
-    disabled: voice.support?.state !== "ready",
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
       if (e.button !== 0) return;
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -56,11 +54,11 @@ export function MicButton() {
         !voice.support
           ? "Checking the microphone"
           : voice.support.state === "ready"
-            ? `Hold to talk (${TALK_KEY})`
+            ? `Hold to talk (${voice.keyName})`
             : voice.support.message
       }
     >
-      {talk.disabled ? <MicOff /> : <Mic />}
+      {voice.support?.state === "ready" ? <Mic /> : <MicOff />}
     </button>
   );
 }

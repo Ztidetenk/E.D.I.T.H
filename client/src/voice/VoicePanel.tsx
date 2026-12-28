@@ -17,7 +17,7 @@ import {
 } from "./speech";
 import { Menu, Switch, type MenuOption } from "../components/ui";
 import { reticle, useHud } from "../lib/store";
-import { TALK_KEY } from "./talkKey";
+import { captureTalkKey, setTalkKey } from "./talkKey";
 import { useSharedVoice, useTalkButton } from "./VoiceProvider";
 
 const STATE_TEXT: Record<ListenerState, string> = { off: "MIC OFF", talking: "LISTENING" };
@@ -157,11 +157,60 @@ function VoiceSelect() {
   );
 }
 
+/** How long to wait before saying that a key never arrived. */
+const NO_KEY_MS = 6000;
+
+/** Shows the talk key and lets the operator press a new one. */
+function TalkKeyRow() {
+  const { keyName, setChoosing } = useSharedVoice().voice;
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    setChoosing(true);
+    setNote("Press the key or combination to hold. Esc cancels.");
+    const timer = setTimeout(
+      () => setNote("No key has arrived yet. If you pressed one, Windows or another program uses it, so try a different one."),
+      NO_KEY_MS,
+    );
+    const stop = captureTalkKey(
+      (key) => {
+        if (key) setTalkKey(key);
+        setOpen(false);
+      },
+      (problem) => {
+        clearTimeout(timer);
+        setNote(problem);
+      },
+    );
+    return () => {
+      clearTimeout(timer);
+      stop();
+      setChoosing(false);
+    };
+  }, [open, setChoosing]);
+  return (
+    <div className="py-1">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-slate-400">Talk key</span>
+        <button type="button" className="btn px-2.5! py-1! text-xs" aria-label={`Talk key: ${keyName}. Change it`} onClick={() => setOpen(!open)}>
+          {open ? "Press a key" : keyName}
+        </button>
+      </div>
+      {open && (
+        <p role="status" className="mt-1 text-xs text-slate-400">
+          {note}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function VoicePanel() {
   const { voice, autoSend, setAutoSend, spoken, setSpoken } = useSharedVoice();
   const talk = useTalkButton();
   const speaking = useHud((s) => s.speaking);
-  const { support, state, interim, error, installing, meter } = voice;
+  const { support, state, interim, installing, meter } = voice;
   const ready = support?.state === "ready";
   const on = state !== "off";
   return (
@@ -188,14 +237,9 @@ export function VoicePanel() {
           <Mic className="size-4" strokeWidth={1.75} />
           <span className="text-left">
             <span className="block text-[0.8125rem] leading-tight font-medium">{on ? "Listening" : "Hold to talk"}</span>
-            <span className="block font-data text-[0.625rem] leading-tight text-ice-soft/80">{on ? "release when done" : `or hold ${TALK_KEY}`}</span>
+            <span className="block font-data text-[0.625rem] leading-tight text-ice-soft/80">{on ? "release when done" : `or hold ${voice.keyName}`}</span>
           </span>
         </button>
-      )}
-      {error && (
-        <p role="alert" className="mt-2 text-xs text-crimson">
-          {error}
-        </p>
       )}
       <div className="mt-2.5">
         <VoiceSelect />
@@ -207,6 +251,7 @@ export function VoicePanel() {
         <Switch on={spoken} onChange={setSpoken}>
           Speak replies
         </Switch>
+        <TalkKeyRow />
       </div>
     </div>
   );
