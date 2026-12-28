@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -30,7 +31,8 @@ afterEach(async () => {
     delete process.env[name];
   }
   // Windows locks the folder until a child that was working in it has fully exited.
-  rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  // rmSync gave up at once there, in spite of maxRetries.
+  await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
 async function start(scenario = "ok", claudeBin = fake, modules: ServerModule[] = []) {
