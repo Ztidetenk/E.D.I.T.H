@@ -27,6 +27,24 @@ New server features go in their own folder and add one line to `server/src/modul
 - `server/src/childEnv.ts` removes every variable that outranks the login: all of `ANTHROPIC_*`, the cloud provider switches and `CLAUDE_CODE_OAUTH_*`.
 - Prompts run only while `claude auth status` reports a `claude.ai` login. That also catches keys set in Claude Code's own settings files. A run that still picks up an API key is stopped.
 
+## Where this differs from the spec
+
+The socket messages carry the same information as the spec's contract under different names, because every part of the app already uses these:
+
+| Spec | Here |
+| - | - |
+| `edith:prompt`, `edith:abort` | `brain.prompt`, `brain.cancel` |
+| `visionImageBase64` | `frame` with `mediaType` and `data` |
+| `continueSession` | `sessionId`, or `continueLatest` when the HUD has none yet |
+| `system:status`, `system:auth_error` | `hello` and `status` |
+| `edith:state` | The HUD works it out from the `brain.*` events |
+| `edith:text_delta`, `edith:tool_use` | `brain.delta`, `brain.tool` |
+| `edith:complete` | `brain.result` or `brain.error` |
+
+- More than `ANTHROPIC_API_KEY` is stripped from the environment, because other variables also outrank the login.
+- The 120 second silence limit applies while Claude is answering. While a tool runs or waits for your confirmation it is 20 minutes, because tools print nothing.
+- On Windows a run is stopped with `taskkill` straight away. Windows has no SIGINT for another process.
+
 ## Checks
 
 ```

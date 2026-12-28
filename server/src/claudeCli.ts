@@ -72,7 +72,7 @@ export function stopClaude(child: ChildProcess): void {
   child.kill("SIGINT");
   const timer = setTimeout(() => {
     if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
-  }, 3000);
+  }, 2000);
   timer.unref();
   child.once("exit", () => clearTimeout(timer));
 }

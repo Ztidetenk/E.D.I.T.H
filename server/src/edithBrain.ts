@@ -1,30 +1,33 @@
 import type { ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
-import type { BrainErrorCode, BrainEvent, BrainPrompt, VisionFrame } from "@edith/shared/protocol";
+import type { BrainErrorCode, BrainEvent, BrainPrompt } from "@edith/shared/protocol";
 import { childEnv } from "./childEnv.ts";
 import { spawnClaude, stopClaude } from "./claudeCli.ts";
 import type { LinkMonitor } from "./linkMonitor.ts";
 import { StreamReader } from "./streamReader.ts";
+import { FRAME_DIR, saveFrame } from "./visionFrames.ts";
 
 /** Lets a module add arguments and environment to every `claude -p` run. */
 export type LaunchExtension = () => { args?: string[]; env?: Record<string, string> };
 
 const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+export interface SilenceLimits {
+  /** Without any output while the model should be answering. */
+  thinking: number;
+  /** While a tool runs, which prints nothing. A gate question (5 min) and then a long command (10 min) must fit. */
+  working: number;
+}
+const LIMITS: SilenceLimits = { thinking: 120_000, working: 20 * 60_000 };
+
 export function systemPrompt(operatorName: string): string {
   return [
-    "You are E.D.I.T.H., a tactical augmented-reality assistant running on the operator's own computer.",
+    "You are E.D.I.T.H., a precision tactical AI built into an AR heads-up display.",
     `Address the operator as "${operatorName}".`,
-    "Tone: calm, composed, polite and exact. No filler, no exclamation marks, no remarks about being an AI.",
-    'Begin every reply with one <hud>...</hud> block that holds 1 or 2 short plain-text sentences to be spoken aloud, status first, such as "Scan complete. Three syntax faults isolated."',
-    "Put all code, diffs, logs and detail after that block, in Markdown.",
+    "Tone: calm, composed, polite and exact. No filler, no exclamation marks, no remarks about being an AI. Never verbose or robotic.",
+    'Begin every reply with a concise, sharp 1-2 sentence spoken summary tagged <hud>...</hud>: plain text, no Markdown, status first, such as "Scan complete. Three syntax faults isolated."',
+    "After it, give the full technical details, code or file diffs in clean Markdown for the Intel Log.",
   ].join("\n");
-}
-
-/** Plain stdin only holds text, so a prompt with an image is sent as a stream-json message. */
-function frameMessage(text: string, frame: VisionFrame): string {
-  const image = { type: "image", source: { type: "base64", media_type: frame.mediaType, data: frame.data } };
-  return `${JSON.stringify({ type: "user", message: { role: "user", content: [image, { type: "text", text }] } })}\n`;
 }
 
 export interface PromptRejection {
@@ -44,11 +47,19 @@ export class EdithBrain {
   #cwd: string;
   #operatorName: string;
   #emit: (event: BrainEvent) => void;
+  #limits: SilenceLimits;
   #extensions: LaunchExtension[] = [];
   #run: Run | null = null;
   #starting: string | null = null;
 
-  constructor(link: LinkMonitor, cwd: string, operatorName: string, emit: (event: BrainEvent) => void) {
+  constructor(
+    link: LinkMonitor,
+    cwd: string,
+    operatorName: string,
+    emit: (event: BrainEvent) => void,
+    limits = LIMITS,
+  ) {
+    this.#limits = limits;
     this.#link = link;
     this.#cwd = cwd;
     this.#operatorName = operatorName;
@@ -104,11 +115,20 @@ export class EdithBrain {
       "stream-json",
       "--verbose",
       "--include-partial-messages",
+      // Edits run without asking. Anything else that needs approval is still denied.
+      "--permission-mode",
+      "acceptEdits",
       "--append-system-prompt",
       systemPrompt(this.#operatorName),
       ...this.#link.printArgs,
     ];
-    if (request.frame) args.push("--input-format", "stream-json");
+    let prompt = request.text;
+    if (request.frame) {
+      const file = saveFrame(request.frame);
+      prompt = `Inspect the image at "${file}" using your Read tool, then answer:\n${prompt}`;
+      // Without this, reading outside the working folder is denied.
+      args.push("--add-dir", FRAME_DIR);
+    }
     if (request.sessionId) args.push("--resume", request.sessionId);
     else if (request.continueLatest) args.push("--continue");
     let extraEnv: Record<string, string> = {};
@@ -133,11 +153,24 @@ export class EdithBrain {
     // A run that dies early closes stdin. The exit is reported below.
     child.stdin!.on("error", () => {});
     // stdin keeps the prompt out of the process list and away from argument limits.
-    child.stdin!.end(request.frame ? frameMessage(request.text, request.frame) : request.text);
+    child.stdin!.end(prompt);
+
+    let timedOut = false;
+    let watchdog: NodeJS.Timeout | undefined;
+    const expectOutput = () => {
+      clearTimeout(watchdog);
+      const limit = reader.isWorking ? this.#limits.working : this.#limits.thinking;
+      watchdog = setTimeout(() => {
+        timedOut = true;
+        stopClaude(child);
+      }, limit);
+    };
+    expectOutput();
 
     createInterface({ input: child.stdout!, crlfDelay: Infinity }).on("line", (line) => {
       if (refused) return;
       for (const event of reader.read(line)) this.#emit(event);
+      expectOutput();
       if (reader.foreignCredential) {
         refused = true;
         stopClaude(child);
@@ -146,6 +179,7 @@ export class EdithBrain {
 
     child.on("close", (exitCode) => {
       this.#run = null;
+      clearTimeout(watchdog);
       const fail = (code: BrainErrorCode, message: string) =>
         this.#emit({ type: "brain.error", requestId, code, message });
 
@@ -159,6 +193,8 @@ export class EdithBrain {
         fail("cancelled", "Command cancelled.");
       } else if (reader.result && !reader.result.isError) {
         this.#emit(reader.result.event);
+      } else if (timedOut) {
+        fail("timeout", "Claude Code went silent, so the command was stopped. You can continue the session.");
       } else if (reader.loginRejected) {
         void this.#reportLoginFailure(requestId);
       } else {
