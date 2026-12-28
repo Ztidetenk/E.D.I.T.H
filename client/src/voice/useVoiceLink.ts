@@ -10,7 +10,6 @@ import { withoutName } from "./phrases";
 import { ReplyVoice } from "./replyVoice";
 import { isSpeaker } from "./speaker";
 import { onSpeakingChange, speak, stopSpeaking } from "./speech";
-import { TALK_KEY } from "./talkKey";
 import { useVoice } from "./useVoice";
 
 // The gate asks its question through E.D.I.T.H.'s voice, so holding the talk key stops it like any other speech.
@@ -50,11 +49,11 @@ export function useVoiceLink() {
     onStandDown: standDown,
     onSentence: (text) => gateVoiceLink.onSentence(text),
   });
-  const { state, meter, support } = voice;
+  const { state, meter, support, keyName } = voice;
 
   useEffect(() => {
-    gateVoiceLink.talkKey = support?.state === "ready" ? TALK_KEY : null;
-  }, [support]);
+    gateVoiceLink.talkKey = support?.state === "ready" ? keyName : null;
+  }, [support, keyName]);
 
   useEffect(() => setHud({ listening: state !== "off" }), [state]);
 

@@ -79,8 +79,9 @@ export class VoiceListener {
     });
     r.addEventListener("error", (e) => {
       if (this.current !== r) return;
-      const message = FATAL[(e as unknown as { error: string }).error];
-      if (message) this.fail(message);
+      const { error } = e as unknown as { error: string };
+      // Silence is normal during a hold. Everything else would leave the operator talking to nobody.
+      if (error !== "no-speech") this.fail(FATAL[error] ?? `The browser stopped listening (${error}). Try again.`);
     });
     r.addEventListener("end", () => {
       if (this.current !== r) return;

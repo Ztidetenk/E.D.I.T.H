@@ -38,6 +38,7 @@ export type Support =
   | { state: "download"; message: string }
   | { state: "unsupported"; message: string };
 
+const CHECK_TIMEOUT_MS = 10_000;
 const INSTALL_TIMEOUT_MS = 5 * 60_000;
 const NO_SERVER = "E.D.I.T.H. will not send your voice to a server, so listening is off.";
 const USE = "Use desktop Chrome 139 or later, or desktop Firefox 160 or later.";
@@ -73,15 +74,19 @@ export async function checkSupport(lang: string, scope: object = globalThis): Pr
   if (!ctor) {
     return { state: "unsupported", message: `This browser cannot recognise speech on the device. ${NO_SERVER} ${USE}` };
   }
-  let result: Availability;
+  let result: Availability | "silent";
   try {
-    result = await ctor.available({ langs: [lang], processLocally: true });
+    const timeout = new Promise<"silent">((resolve) => setTimeout(() => resolve("silent"), CHECK_TIMEOUT_MS));
+    result = await Promise.race([ctor.available({ langs: [lang], processLocally: true }), timeout]);
   } catch {
     result = "unavailable";
   }
+  if (result === "silent") {
+    return { state: "unsupported", message: "The browser did not say whether it can recognise speech on this device. Restart the browser and try again." };
+  }
   if (result === "available") return { state: "ready" };
   if (result === "downloadable" || result === "downloading") {
-    return { state: "download", message: `Speech recognition for ${lang} needs a one-time download. After that it runs on this device.` };
+    return { state: "download", message: `Listening needs a one-time speech download. After that it runs on this device.` };
   }
   return {
     state: "unsupported",

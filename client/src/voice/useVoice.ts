@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { VoiceListener, type ListenerState } from "./listener";
 import { openMicMeter, type MicMeter } from "./micLevel";
 import { checkSupport, createLocalRecognition, installLanguage, type Support } from "./onDevice";
 import { isStandDown } from "./phrases";
 import { holdSpeech, stopSpeaking } from "./speech";
-import { TALK_KEY, watchTalkKey } from "./talkKey";
+import { keyLabel, onTalkKeyChange, talkKey, watchTalkKey } from "./talkKey";
 
 export interface VoiceOptions {
   lang?: string;
@@ -25,6 +25,11 @@ export interface Voice {
   meter: MicMeter | null;
   press: () => void;
   release: () => void;
+  clearError: () => void;
+  /** The name of the talk key, such as "Ctrl+Space". */
+  keyName: string;
+  /** Stops following the talk key while a new one is being chosen. */
+  setChoosing: (on: boolean) => void;
   install: () => Promise<void>;
 }
 
@@ -40,6 +45,8 @@ export function useVoice(options: VoiceOptions): Voice {
   const [installing, setInstalling] = useState(false);
   const [meter, setMeter] = useState<MicMeter | null>(null);
   const listener = useRef<VoiceListener | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const key = useSyncExternalStore(onTalkKeyChange, talkKey);
   const ready = support?.state === "ready";
 
   useEffect(() => {
@@ -55,7 +62,7 @@ export function useVoice(options: VoiceOptions): Voice {
     const l = new VoiceListener({
       create: () => createLocalRecognition(lang),
       onSaid: (text) => {
-        if (!text) setError(`Nothing was heard. Keep ${TALK_KEY} or the button held while you speak.`);
+        if (!text) setError(`Nothing was heard. Keep ${keyLabel(talkKey())} or the button held while you speak.`);
         else if (isStandDown(text)) latest.current.onStandDown();
         else if (!latest.current.onSentence?.(text)) latest.current.onCommand(text);
       },
@@ -96,14 +103,23 @@ export function useVoice(options: VoiceOptions): Voice {
   }, [listening]);
 
   const press = useCallback(() => {
-    if (!listener.current) return;
+    if (!listener.current) {
+      // Never do nothing: say what is missing, and look again in case it has changed.
+      setError(support && "message" in support ? support.message : "Still checking speech recognition. Try again in a moment.");
+      if (support?.state === "unsupported") void checkSupport(lang).then(setSupport);
+      return;
+    }
     setError(null);
     stopSpeaking();
     listener.current.press();
-  }, []);
+  }, [support, lang]);
   const release = useCallback(() => listener.current?.release(), []);
 
-  useEffect(() => (ready ? watchTalkKey(press, release) : undefined), [ready, press, release]);
+  const cancel = useCallback(() => listener.current?.dispose(), []);
+  const clearError = useCallback(() => setError(null), []);
+
+  // Also when listening is not possible, so that the key can say why.
+  useEffect(() => (choosing ? undefined : watchTalkKey(key, { press, release, cancel })), [choosing, key, press, release, cancel]);
 
   const install = useCallback(async () => {
     setInstalling(true);
@@ -114,5 +130,5 @@ export function useVoice(options: VoiceOptions): Voice {
     setInstalling(false);
   }, [lang]);
 
-  return { support, state, interim, error, installing, meter, press, release, install };
+  return { support, state, interim, error, installing, meter, press, release, clearError, keyName: keyLabel(key), setChoosing, install };
 }
