@@ -38,7 +38,7 @@ namespace EdithLauncher
             blue = new float[width * height];
             glow = new float[width * height];
             pixels = new int[width * height];
-            for (int i = 0; i < tone.Length; i++) tone[i] = (byte)(255 * (1 - Math.Exp(-i / 256.0)));
+            for (int i = 0; i < tone.Length; i++) tone[i] = (byte)(255 * (1 - Math.Exp(-i / 110.0)));
             for (int row = 0; row < height; row++)
             {
                 for (int column = 0; column < width; column++)
@@ -81,8 +81,9 @@ namespace EdithLauncher
 
         public void Draw(double seconds, Mood mood)
         {
+            // With motion off there is one picture per second, so show the new state at once.
+            float blend = seconds > 0.9 ? 1 : (float)(1 - Math.Exp(-seconds * 2.6));
             seconds = Math.Min(seconds, 0.1);
-            float blend = (float)(1 - Math.Exp(-seconds * 2.6));
             float target = mood == Mood.Offline ? 0.34f : mood == Mood.Starting ? 0.8f : mood == Mood.Failed ? 0.5f : 1f;
             energy += (target - energy) * blend;
             teal += ((mood == Mood.Online ? 1 : 0) - teal) * blend;
@@ -125,7 +126,7 @@ namespace EdithLauncher
             {
                 float light = (0.35f + energy) * depth[i] * (0.75f + 0.25f * (float)Math.Sin(clock * 1.7 + phase[i]));
                 bool green5 = i % 5 == 0;
-                float white = i >= Shell ? 0.5f * energy : i % 9 == 0 ? 0.6f : 0;
+                float white = i >= Shell ? 0.9f * energy : i % 9 == 0 ? 0.6f : 0;
                 float pr = Mix(r, green5 ? 0.15f : r, teal), pb = Mix(b, green5 ? 0.72f : b, teal), pg = Mix(g, green5 ? 0.95f : g, teal);
                 Dot(sx[i], sy[i], size[i] * unit * 0.0155f, Mix(pr, 1, white) * light, Mix(pg, 1, white) * light, Mix(pb, 1, white) * light);
             }

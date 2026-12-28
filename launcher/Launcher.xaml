@@ -20,8 +20,7 @@
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Border x:Name="Back" Background="Transparent">
-          <Path Data="{TemplateBinding Tag}" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.2"
-                HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="False"/>
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True">
@@ -106,8 +105,12 @@
     <Image x:Name="Core" Width="440" Height="372" VerticalAlignment="Top" Stretch="Fill" IsHitTestVisible="False"/>
     <DockPanel VerticalAlignment="Top" Height="44" LastChildFill="False">
       <TextBlock x:Name="Brand" Text="LAUNCHER" Style="{StaticResource RowLabel}" Margin="20,0"/>
-      <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource Caption}" ToolTip="Close" AutomationProperties.Name="Close" Tag="M0,0 L10,10 M10,0 L0,10"/>
-      <Button x:Name="MinimizeButton" DockPanel.Dock="Right" Style="{StaticResource Caption}" ToolTip="Minimize" AutomationProperties.Name="Minimize" Tag="M0,0 L11,0"/>
+      <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource Caption}" ToolTip="Close" AutomationProperties.Name="Close">
+        <Path Data="M0,0 L10,10 M10,0 L0,10" StrokeThickness="1.2" SnapsToDevicePixels="False" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+      </Button>
+      <Button x:Name="MinimizeButton" DockPanel.Dock="Right" Style="{StaticResource Caption}" ToolTip="Minimize" AutomationProperties.Name="Minimize">
+        <Path Data="M0,0 L11,0" StrokeThickness="1.2" SnapsToDevicePixels="False" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+      </Button>
     </DockPanel>
     <StackPanel VerticalAlignment="Bottom" Margin="32,0,32,18">
       <TextBlock x:Name="Wordmark" Text="E . D . I . T . H ." FontSize="30" HorizontalAlignment="Center" AutomationProperties.Name="E.D.I.T.H."/>

@@ -7,6 +7,9 @@ $exe = Join-Path $PSScriptRoot "bin\E.D.I.T.H.exe"
 New-Item -ItemType Directory -Force $Shots | Out-Null
 # Vite behaves differently when it sees a CI machine.
 Remove-Item Env:CI -ErrorAction SilentlyContinue
+# These machines have Windows animations off, and then the launcher draws one picture per second.
+Add-Type -Namespace Native -Name Settings -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(int action, int size, IntPtr value, int save);'
+[Native.Settings]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 0) | Out-Null
 
 function Wait-For([string]$What, [int]$Seconds, [scriptblock]$Check) {
   $end = (Get-Date).AddSeconds($Seconds)
@@ -33,7 +36,7 @@ function Find-Named($Parent, [string]$Name, $Scope = "Descendants") {
 }
 function Get-Launcher { Find-Named ([Windows.Automation.AutomationElement]::RootElement) "E.D.I.T.H. Launcher" "Children" }
 function Press([string]$Name) {
-  $button = Wait-For "button $Name" 15 { $b = Find-Named (Get-Launcher) $Name; if ($b -and $b.Current.IsEnabled) { $b } }
+  $button = Wait-For "button $Name" 15 { $w = Get-Launcher; $b = if ($w) { Find-Named $w $Name }; if ($b -and $b.Current.IsEnabled) { $b } }
   $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 function Test-Port([int]$Port) { [bool](Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) }
