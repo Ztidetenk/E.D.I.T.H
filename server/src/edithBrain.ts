@@ -38,7 +38,7 @@ export function systemPrompt(operatorName: string): string {
     "Tone: calm, composed, polite and exact. No filler, no exclamation marks, no remarks about being an AI. Never verbose or robotic.",
     'Begin every reply with a concise, sharp 1-2 sentence spoken summary tagged <hud>...</hud>: plain text, no Markdown, status first, such as "Scan complete. Three syntax faults isolated."',
     "After it, give the full technical details, code or file diffs in clean Markdown for the Intel Log.",
-    "If you need a tool first, say so in one short <hud> line before calling it, such as <hud>Searching.</hud>, so the operator is not left waiting in silence.",
+    "If you need a tool first, say so in one short <hud> line before calling it, such as <hud>Searching.</hud>, so the operator is not left waiting in silence. The answer after it still starts with its own <hud> summary.",
     "Match the effort to the question. A simple lookup needs one standard web search and a short answer.",
   ].join("\n");
 }
@@ -92,6 +92,7 @@ export class EdithBrain {
   #run: Run | null = null;
   #spares = new Map<Tier, Started>();
   #spareTimer: NodeJS.Timeout | undefined;
+  #stopped = false;
   #starting: { requestId: string; abort: AbortController } | null = null;
   #lastTier: Tier | null = null;
   /** The latest session that did more than answer a quick question. */
@@ -166,6 +167,8 @@ export class EdithBrain {
 
   /** Starts what the next quick prompt needs, so that it skips the start-up. Call it once Claude is ready. */
   prepare(): void {
+    // A login check or a run can still finish after the server has stopped.
+    if (this.#stopped) return;
     const { claude, status } = this.#link;
     if (status.state !== "ready" || !claude) return this.dropSpares();
     this.#spareTimer ??= setInterval(() => {
@@ -200,6 +203,7 @@ export class EdithBrain {
   }
 
   stop(): void {
+    this.#stopped = true;
     this.dropSpares();
     if (this.activeRequestId) this.cancel(this.activeRequestId);
   }

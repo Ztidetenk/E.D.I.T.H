@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { standDown } from "../drones";
 import { gateVoiceLink } from "../gate";
 import { onServerMessage, submitCommand } from "../lib/link";
-import { hudLine } from "../lib/speech";
+import { hudLine, unspokenLine } from "../lib/speech";
 import { runSpokenProtocol } from "../protocols";
 import { reticle, setCommand, setHud } from "../lib/store";
 import { isScan, scan } from "../vision";
@@ -87,8 +87,8 @@ export function useVoiceLink() {
       }
       if (m.type !== "brain.result") return;
       const { hud, text } = m as { hud?: string | null; text?: string };
-      if (last && (!hud || hud.endsWith(last))) return;
-      void speak(hudLine(hud ?? text ?? ""));
+      const line = unspokenLine({ hud, text }, last);
+      if (line) void speak(line);
     });
   }, [spoken]);
 
