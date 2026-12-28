@@ -92,6 +92,7 @@ export class EdithBrain {
   #run: Run | null = null;
   #spares = new Map<Tier, Started>();
   #spareTimer: NodeJS.Timeout | undefined;
+  #stopped = false;
   #starting: { requestId: string; abort: AbortController } | null = null;
   #lastTier: Tier | null = null;
   /** The latest session that did more than answer a quick question. */
@@ -166,6 +167,8 @@ export class EdithBrain {
 
   /** Starts what the next quick prompt needs, so that it skips the start-up. Call it once Claude is ready. */
   prepare(): void {
+    // A login check or a run can still finish after the server has stopped.
+    if (this.#stopped) return;
     const { claude, status } = this.#link;
     if (status.state !== "ready" || !claude) return this.dropSpares();
     this.#spareTimer ??= setInterval(() => {
@@ -200,6 +203,7 @@ export class EdithBrain {
   }
 
   stop(): void {
+    this.#stopped = true;
     this.dropSpares();
     if (this.activeRequestId) this.cancel(this.activeRequestId);
   }

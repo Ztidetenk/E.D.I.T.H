@@ -118,3 +118,16 @@ test("passes on each spoken line as soon as it is complete", () => {
   expect(read("ud> ")).toEqual([{ type: "brain.hud", requestId: "r1", hud: "Searching." }]);
   expect(read("<hud>Barcelona lead.</hud> Table")).toEqual([{ type: "brain.hud", requestId: "r1", hud: "Barcelona lead." }]);
 });
+
+test("starts nothing once it has stopped", () => {
+  let launches = 0;
+  const brain = new EdithBrain(link, tmpdir(), "Peter", () => {});
+  brain.extendLaunch(() => {
+    launches++;
+    return {};
+  });
+  brain.stop();
+  // A login check that was still running reports that Claude is ready.
+  brain.prepare();
+  expect(launches).toBe(0);
+});
