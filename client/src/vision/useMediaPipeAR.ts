@@ -97,6 +97,7 @@ function paint(canvas: HTMLCanvasElement, video: HTMLVideoElement, targets: Targ
   g.setTransform(ratio, 0, 0, ratio, 0, 0);
   // The center stage is the part of the window between the HUD's wings, above the scan button.
   const stage = document.querySelector("main")?.getBoundingClientRect();
-  const clear = stage ? { x: stage.x + 8, y: stage.y + 8, w: stage.width - 16, h: stage.height - 210 } : { x: 0, y: 0, ...view };
+  const floor = document.querySelector("[data-stage-floor]")?.getBoundingClientRect();
+  const clear = stage && floor ? { x: stage.x + 8, y: stage.y + 8, w: stage.width - 16, h: floor.y - stage.y - 16 } : { x: 0, y: 0, ...view };
   drawTargets(g, { targets, video: { w: video.videoWidth, h: video.videoHeight }, view, clear, now });
 }

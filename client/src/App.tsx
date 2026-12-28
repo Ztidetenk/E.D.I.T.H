@@ -1,17 +1,17 @@
 import { useCallback, useEffect, type CSSProperties } from "react";
 import { BootCalibration } from "./components/BootCalibration";
-import { CornerBrackets } from "./components/CornerBrackets";
-import { Drawers, Launchers } from "./components/Drawers";
+import { CommandDock } from "./components/CommandDock";
+import { CoreFooter } from "./components/CoreFooter";
+import { Drawers } from "./components/Drawers";
 import { Feedback } from "./components/Feedback";
-import { LeftWing } from "./components/LeftWing";
-import { RightWing } from "./components/RightWing";
+import { LeftRail, RightRail } from "./components/Rails";
 import { StatusBanner } from "./components/StatusBanner";
 import { Subtitles } from "./components/Subtitles";
 import { TopBar } from "./components/TopBar";
 import { connect } from "./lib/link";
 import { glassOpacity, setHud, useHud } from "./lib/store";
-import { Globe } from "./scene/Globe";
-import { GateSlot, VisionControlSlot, VisionSlot } from "./slots";
+import { OrbitalReticle } from "./scene/OrbitalReticle";
+import { GateSlot, VisionControlSlot, VisionSlot, VoiceProvider } from "./slots";
 
 export function App() {
   const booted = useHud((s) => s.booted);
@@ -22,35 +22,44 @@ export function App() {
 
   return (
     <Feedback>
-      <VisionSlot />
-      <div
-        className={`hud flex h-screen flex-col gap-3 overflow-hidden p-3 ${orbital ? "" : "over-video"}`}
-        style={{ "--glass-alpha": opacity } as CSSProperties}
-        inert={!booted}
-        data-booted={booted}
-      >
-        <TopBar />
-        <div className="flex min-h-0 flex-1 gap-3 max-sm:flex-col">
-          <LeftWing />
-          <main className="relative min-h-0 min-w-0 flex-1">
-            {orbital && <Globe />}
-            <CornerBrackets />
-            <div className="absolute inset-x-0 top-0 z-10 flex">
-              <StatusBanner />
-            </div>
-            <GateSlot />
-            <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col gap-4">
-              <VisionControlSlot />
-              <Subtitles />
-              <Launchers />
-            </div>
-            <Drawers />
-          </main>
-          <RightWing />
+      <VoiceProvider>
+        {orbital && <div className="atmosphere" aria-hidden />}
+        <VisionSlot />
+        <div
+          className={`hud relative flex h-screen flex-col overflow-hidden ${orbital ? "" : "over-video"}`}
+          style={{ "--glass-alpha": opacity } as CSSProperties}
+          inert={!booted}
+          data-booted={booted}
+        >
+          {/* Fills the window behind the rails, and centres itself on data-core below. */}
+          {orbital && <OrbitalReticle />}
+          <div className="vignette" aria-hidden />
+          <TopBar />
+          <div className="relative flex min-h-0 flex-1 justify-between gap-6 px-7 max-sm:px-3">
+            <LeftRail />
+            <main className="relative flex min-h-0 min-w-0 flex-1 flex-col pb-5">
+              <span className="corners top-4! bottom-5!" aria-hidden />
+              <div className="absolute inset-x-0 top-3 z-10">
+                <StatusBanner />
+              </div>
+              <div className="relative flex min-h-0 flex-1 flex-col">
+                <div data-core className="min-h-0 flex-1" />
+                <div data-stage-floor className="z-10 flex flex-col items-center">
+                  {orbital ? <CoreFooter /> : <VisionControlSlot />}
+                  <div className="flex min-h-[5rem] w-full items-center justify-center py-2.5">
+                    <Subtitles />
+                  </div>
+                </div>
+                <Drawers />
+              </div>
+              <CommandDock />
+            </main>
+            <RightRail />
+          </div>
+          <GateSlot />
         </div>
-      </div>
-      <div className="scanlines" aria-hidden />
-      {!booted && <BootCalibration onDone={finishBoot} />}
+        <BootCalibration onDone={finishBoot} />
+      </VoiceProvider>
     </Feedback>
   );
 }

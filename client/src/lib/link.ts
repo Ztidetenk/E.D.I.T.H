@@ -1,4 +1,5 @@
 import type { BrainCancel, BrainPrompt, CoreServerMessage, VisionFrame } from "@edith/shared/protocol";
+import { TIERS } from "@edith/shared/routing";
 import type { TelemetryMessage } from "@edith/shared/telemetry";
 import { captureFrame, getFeed, isLive } from "../vision/feed";
 import { asksToLook } from "../vision/phrases";
@@ -7,6 +8,7 @@ import {
   getHud,
   patchExchange,
   pushFeed,
+  recordTelemetry,
   reticle,
   runningExchange,
   setHud,
@@ -57,16 +59,22 @@ export function apply(msg: ServerMessage) {
   switch (msg.type) {
     case "hello":
       setHud({ operator: msg.operatorName, status: msg.status });
+      pushFeed("system", "HUD server", "Connected");
+      if (msg.status.state === "ready") pushFeed("system", "Claude Code", `Signed in, version ${msg.status.cliVersion ?? "unknown"}`);
       if (msg.activeRequestId) track(msg.activeRequestId, "Command already in progress");
       break;
     case "status":
       setHud({ status: msg.status });
       break;
     case "telemetry":
-      setHud({ telemetry: msg });
+      recordTelemetry(msg);
       break;
     case "brain.start":
       track(msg.requestId, msg.prompt);
+      break;
+    case "brain.route":
+      setHud({ route: msg });
+      pushFeed("system", "Route", `${TIERS[msg.tier].badge} ${msg.reason}`);
       break;
     case "brain.session":
       setHud({ sessionId: msg.sessionId });
@@ -173,6 +181,8 @@ export function submitCommand(text?: string, frame?: VisionFrame): boolean {
   if (!prompt || !canCommand(hud)) return false;
   const id = crypto.randomUUID();
   const message: BrainPrompt = { type: "brain.prompt", requestId: id, text: prompt };
+  if (hud.pick) message.tier = hud.pick;
+  else if (hud.classify) message.classify = true;
   if (hud.continueSession) {
     if (hud.sessionId) message.sessionId = hud.sessionId;
     else message.continueLatest = true;

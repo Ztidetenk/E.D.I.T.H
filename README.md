@@ -66,7 +66,7 @@ Listening needs a browser that recognises speech on the device: desktop Chrome 1
 
 "Get natural voices" downloads [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) once (about 330 MB, Apache 2.0) from Hugging Face into `.edith/voice`. After that the server makes the speech itself and works offline. Velvet is the default. Delete that folder to remove the voices.
 
-Say "EDITH" and a command, or hold Alt+Space or the "Hold to talk" button. The command lands in the command bar for you to check, unless you turn on "Send spoken commands at once". "EDITH, stand down all drones" always works at once. The microphone is ignored while E.D.I.T.H. speaks.
+Say "EDITH" and a command, or hold Alt+Space, the voice button or the microphone in the command bar. A short tap on either button turns the wake word on or off. The command lands in the command bar for you to check, unless you turn on "Auto-send". "EDITH, stand down all drones" always works at once. The microphone is ignored while E.D.I.T.H. speaks.
 
 Windows can keep Alt+Space for its own window menu. If so, use the button.
 
@@ -79,7 +79,7 @@ Tracking runs in the page. The first use downloads two MediaPipe models (5 MB) f
 Pictures stay in the page. One frame, at most 1280 pixels wide, goes to Claude Code only when you:
 
 - press SCAN TARGET or SCAN SCREEN, or say "EDITH, scan this";
-- turn on "Attach vision frame", which counts for one command;
+- turn on "Attach vision frame" (the eye in the command bar), which counts for one command;
 - send a command that asks for it, such as "look at my screen and fix this", while the picture is live.
 
 `@mediapipe/tasks-vision` is pinned to 0.10.35. From 1.0.0 on it sends usage metrics to Google and has no switch for that. The runtime is served from the installed package, not from the CDN in the spec.

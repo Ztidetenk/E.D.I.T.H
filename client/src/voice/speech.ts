@@ -2,6 +2,7 @@
 
 import { NATURAL_VOICES, type NaturalVoiceId, type SpeechStatus } from "@edith/shared/speech";
 import { onServerMessage, sendMessage } from "../lib/link";
+import { followVoice, voiceWord } from "./voiceLevel";
 
 const STORAGE_KEY = "edith.voice";
 const BEST = [/\b(natural|neural)\b/i, /\b(premium|enhanced|siri)\b/i, /\b(samantha|ava|allison|serena|zira|aria|jenny|hazel|susan)\b/i];
@@ -127,12 +128,16 @@ function play(audio: Blob): Promise<void> {
   const url = URL.createObjectURL(audio);
   const element = new Audio(url);
   player = element;
+  const unfollow = followVoice(element, audio);
   return new Promise<void>((resolve, reject) => {
     endPlayback = resolve;
     element.onended = () => resolve();
     element.onerror = () => reject(new Error("The audio could not be played."));
     element.play().catch(reject);
-  }).finally(() => URL.revokeObjectURL(url));
+  }).finally(() => {
+    unfollow();
+    URL.revokeObjectURL(url);
+  });
 }
 
 function speakWithBrowser(text: string): Promise<boolean> {
@@ -156,6 +161,7 @@ function speakWithBrowser(text: string): Promise<boolean> {
       quiet = speechSynthesis.speaking || speechSynthesis.pending ? 0 : quiet + 1;
       if (quiet >= 4) finish();
     }, 500);
+    u.onboundary = voiceWord;
     u.onend = finish;
     u.onerror = finish;
     speechSynthesis.speak(u);

@@ -7,7 +7,7 @@ import { useTracking } from "./VisionCanvas";
 import type { Tracking } from "./useMediaPipeAR";
 
 const BUTTON =
-  "glass glass-hover flex items-center gap-2 px-5 py-2 text-[15px] font-semibold text-optic disabled:cursor-not-allowed disabled:text-ice-soft/60";
+  "btn glass-solid min-h-10! rounded-full! border-sky-400/40! px-6! font-data tracking-[0.14em] text-optic! shadow-[0_0_2rem_rgb(56_189_248/0.22)]";
 
 function trackingLine({ state, count }: Tracking): string {
   if (state === "failed") return "Target tracking could not start. The first use needs an internet connection. Scanning still works.";
@@ -33,12 +33,12 @@ function Controls({ kind }: { kind: FeedKind }) {
     const waiting = feed.status === "starting";
     return (
       <div className="flex flex-col items-center gap-3 text-center">
-        <p role="status" className="max-w-md text-lg leading-snug text-balance text-ice-soft">
+        <p role="status" className="glass glass-solid max-w-md px-5 py-3 text-[0.9375rem] leading-snug text-balance">
           {waiting ? (camera ? "Waiting for the camera..." : "Choose a screen or window to share.") : feed.problem}
         </p>
         {!waiting && (
           <button type="button" className={BUTTON} onClick={() => void startFeed(kind)}>
-            {camera ? <Video size={16} strokeWidth={1.5} /> : <MonitorUp size={16} strokeWidth={1.5} />}
+            {camera ? <Video className="size-4 text-ice" strokeWidth={1.5} /> : <MonitorUp className="size-4 text-ice" strokeWidth={1.5} />}
             {camera ? "START CAMERA" : "SHARE A SCREEN"}
           </button>
         )}
@@ -55,10 +55,10 @@ function Controls({ kind }: { kind: FeedKind }) {
         title={`Sends one picture of ${camera ? "the camera" : "your screen"} to Claude Code`}
         onClick={() => setProblem(scan())}
       >
-        <ScanLine size={16} strokeWidth={1.5} />
+        <ScanLine className="size-4 text-ice" strokeWidth={1.5} />
         {running ? "COMMAND IN PROGRESS" : camera ? "SCAN TARGET" : "SCAN SCREEN"}
       </button>
-      <p className="glass px-4 py-1.5 text-sm text-ice-soft">
+      <p className="glass glass-solid rounded-full! px-4 py-1.5 text-xs text-slate-400">
         {problem ?? (camera ? trackingLine(tracking) : "Your screen stays on this computer until you scan or attach it.")}
       </p>
     </div>

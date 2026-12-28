@@ -10,6 +10,8 @@ const last = () => getHud().exchanges.at(-1)!;
 beforeEach(() => {
   setHud({ link: "open", exchanges: [], feed: [], activeTools: 0, sessionId: null });
   apply({ type: "hello", operatorName: "S", status: ready, activeRequestId: null });
+  // Connecting writes its own two lines, which the tests below do not look at.
+  setHud({ feed: [] });
 });
 
 test("a run moves the state pill and ends with the server's text", () => {
@@ -64,4 +66,11 @@ test("a failed command reads ERROR until the next one starts", () => {
   expect(pill()).toBe("ERROR");
   apply({ type: "brain.start", requestId: "b", prompt: "two" });
   expect(pill()).toBe("ANALYZING");
+});
+
+test("the route shown is the one the server reports", () => {
+  setHud({ pick: "FAST" });
+  apply({ type: "brain.route", requestId: "a", tier: "HEAVY", model: "claude-opus-5-6", effort: "high", reason: "Mentions a file" });
+  expect(getHud().route?.tier).toBe("HEAVY");
+  expect(getHud().feed.at(-1)).toMatchObject({ name: "Route", detail: "OPUS 5.6 [HIGH] Mentions a file" });
 });

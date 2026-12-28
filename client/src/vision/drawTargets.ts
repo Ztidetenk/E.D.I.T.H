@@ -24,13 +24,13 @@ export function drawTargets(g: CanvasRenderingContext2D, { targets, video, view,
   g.clearRect(0, 0, view.w, view.h);
   const toView = coverView(video, view);
   const taken: Box[] = [];
-  g.shadowColor = "rgb(4 11 22 / 0.9)";
+  g.shadowColor = "rgb(2 4 8 / 0.9)";
   g.shadowBlur = 4;
   // Oldest first, so that tags which make room for each other do not trade places.
   for (const target of [...targets].sort((a, b) => a.id - b.id)) {
     const box = toView(target.box);
     const tagged = isTaggedFace(target, targets);
-    drawBrackets(g, box, tagged ? 1 : 2);
+    drawBrackets(g, box, 1.25);
     if (tagged) continue;
     const tag = placeTag(box, TAG, clear, taken);
     if (!tag) continue;
@@ -41,7 +41,7 @@ export function drawTargets(g: CanvasRenderingContext2D, { targets, video, view,
 }
 
 function drawBrackets(g: CanvasRenderingContext2D, { x, y, w, h }: Box, width: number) {
-  const arm = Math.min(26, w / 4, h / 4);
+  const arm = Math.min(14, w / 4, h / 4);
   g.strokeStyle = ICE;
   g.lineWidth = width;
   g.beginPath();
@@ -72,18 +72,11 @@ function drawLeader(g: CanvasRenderingContext2D, box: Box, tag: Box) {
 
 function drawTag(g: CanvasRenderingContext2D, tag: Box, target: Target, video: Scene["video"], now: number) {
   const { x, y, w, h } = tag;
-  const cut = 9;
   g.beginPath();
-  g.moveTo(x + cut, y);
-  g.lineTo(x + w, y);
-  g.lineTo(x + w, y + h - cut);
-  g.lineTo(x + w - cut, y + h);
-  g.lineTo(x, y + h);
-  g.lineTo(x, y + cut);
-  g.closePath();
-  g.fillStyle = "rgb(4 11 22 / 0.62)";
+  g.roundRect(x, y, w, h, 10);
+  g.fillStyle = "rgb(4 8 15 / 0.72)";
   g.fill();
-  g.strokeStyle = "rgb(56 189 248 / 0.5)";
+  g.strokeStyle = "rgb(56 189 248 / 0.22)";
   g.lineWidth = 1;
   g.stroke();
 
@@ -91,7 +84,7 @@ function drawTag(g: CanvasRenderingContext2D, tag: Box, target: Target, video: S
   const share = Math.round(((target.box.w * target.box.h) / (video.w * video.h)) * 100);
   g.textBaseline = "top";
   g.fillStyle = OPTIC;
-  g.font = "700 16px Rajdhani, sans-serif";
+  g.font = "600 14px 'Space Grotesk', sans-serif";
   g.fillText(human ? "SUBJECT DETECTED" : target.label.toUpperCase(), x + 10, y + 7, w - 20);
   g.font = "400 11px 'JetBrains Mono', monospace";
   g.fillStyle = ICE_SOFT;

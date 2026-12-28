@@ -3,6 +3,8 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { Square, X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { rem } from "../components/TopBar";
+import { Pending } from "../components/Panel";
 import { LED } from "./DronePanel";
 import { openTerminalDeck } from "../lib/store";
 import { onDroneMessage, sendDrone, useDrones } from "./store";
@@ -14,10 +16,10 @@ function DroneTerminal({ id, connected, visible }: { id: string; connected: bool
   useEffect(() => {
     const term = new Terminal({
       fontFamily: '"JetBrains Mono", monospace',
-      fontSize: 13,
+      fontSize: rem(13),
       cursorBlink: true,
       scrollback: 5000,
-      theme: { background: "#040B16", foreground: "#F0F9FF", cursor: "#38BDF8", selectionBackground: "#38BDF855" },
+      theme: { background: "#05080f", foreground: "#CBD5E1", cursor: "#38BDF8", selectionBackground: "#38BDF855" },
     });
     const addon = new FitAddon();
     term.loadAddon(addon);
@@ -78,40 +80,40 @@ function DroneTerminal({ id, connected, visible }: { id: string; connected: bool
 export function TerminalDeck() {
   const { drones, selected, connected } = useDrones();
   return (
-    <section aria-label="Terminal deck" className="flex h-full min-h-0 flex-col bg-lens">
-      <div role="tablist" className="flex shrink-0 overflow-x-auto border-b border-ice/40">
+    <section aria-label="Terminal deck" className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-white/[0.06] bg-[#05080f]">
+      <div role="tablist" className="flex shrink-0 gap-1 overflow-x-auto border-b border-white/[0.06] p-1">
         {drones.map((d) => (
-          <div key={d.id} className={`flex shrink-0 items-center ${d.id === selected ? "bg-ice/20" : ""}`}>
+          <div key={d.id} className={`flex shrink-0 items-center rounded-md transition-colors ${d.id === selected ? "bg-sky-400/12 text-optic" : "text-slate-500 hover:text-body"}`}>
             <button
               type="button"
               role="tab"
               aria-selected={d.id === selected}
               onClick={() => openTerminalDeck(d.id)}
-              className="flex items-center gap-2 px-3 py-2 text-sm text-optic"
+              className="flex items-center gap-2.5 px-3 py-1.5 font-data text-[0.6875rem]"
             >
-              <span className={`size-2 rounded-full ${LED[d.status]}`} aria-hidden />
+              <span className={`led ${LED[d.status]}`} aria-hidden />
               {d.name}
             </button>
             {d.status === "offline" ? (
-              <button type="button" aria-label={`Close ${d.name}`} className="p-2 text-ice-soft" onClick={() => sendDrone({ type: "drone.remove", id: d.id })}>
-                <X size={14} />
+              <button type="button" aria-label={`Close ${d.name}`} className="p-2 text-slate-500 hover:text-optic" onClick={() => sendDrone({ type: "drone.remove", id: d.id })}>
+                <X className="size-3.5" />
               </button>
             ) : (
               <button
                 type="button"
                 aria-label={`Stop ${d.name}`}
-                className="p-2 text-ice-soft disabled:opacity-40"
+                className="p-2 text-slate-500 enabled:hover:text-optic disabled:opacity-40"
                 disabled={d.status === "stopping"}
                 onClick={() => sendDrone({ type: "drone.stop", id: d.id })}
               >
-                <Square size={12} />
+                <Square className="size-3" />
               </button>
             )}
           </div>
         ))}
       </div>
       {drones.some((d) => d.id === selected && d.limited) && (
-        <p role="status" className="border-b border-amber/60 px-3 py-1 text-sm text-amber">
+        <p role="status" className="border-b border-amber/25 px-3 py-1 text-xs text-amber">
           Simple terminal: full terminals could not load on this computer, so full-screen programs do not work here.
         </p>
       )}
@@ -119,7 +121,7 @@ export function TerminalDeck() {
         {drones.map((d) => (
           <DroneTerminal key={d.id} id={d.id} connected={connected} visible={d.id === selected} />
         ))}
-        {drones.length === 0 && <p className="p-4 text-sm text-optic/70">No drones deployed.</p>}
+        {drones.length === 0 && <div className="p-4"><Pending>No drones deployed. Use + Claude or + Shell on the left.</Pending></div>}
       </div>
     </section>
   );

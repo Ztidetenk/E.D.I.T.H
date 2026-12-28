@@ -3,20 +3,30 @@
 @theme {
   --color-ice: #38bdf8;
   --color-ice-soft: #7dd3fc;
-  --color-optic: #f0f9ff;
+  --color-teal: #2dd4bf;
+  --color-violet: #a78bfa;
+  --color-optic: #f8fafc;
+  --color-body: #cbd5e1;
+  --color-meta: #64748b;
   --color-crimson: #ef4444;
   --color-amber: #fbbf24;
-  --color-lens: #040b16;
-  --font-hud: "Rajdhani", sans-serif;
+  --color-lens: #020408;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-hero: "Space Grotesk", sans-serif;
   --font-data: "JetBrains Mono", monospace;
 }
 
 :root {
   --glass-alpha: 0.72;
-  --chamfer: 12px;
   --snap: cubic-bezier(0.16, 1, 0.3, 1);
+  --hairline: rgb(255 255 255 / 0.06);
 }
 
+/* Every size is in rem, so the whole HUD grows on a large screen: 16px up to
+   1080p, 20px at 1440p, 30px at 4K. */
+html {
+  font-size: clamp(16px, min(0.78125vw, 1.389vh), 32px);
+}
 html,
 body,
 #root {
@@ -26,278 +36,646 @@ body,
 
 body {
   background: var(--color-lens);
-  color: var(--color-optic);
-  font-family: var(--font-hud);
-  font-weight: 500;
+  color: var(--color-body);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
-button:not(:disabled),
-summary {
+button:not(:disabled) {
   cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
 }
 
 :focus-visible:not(textarea) {
-  outline: 1px solid var(--color-optic);
-  outline-offset: 2px;
+  outline: 1px solid rgb(125 211 252 / 0.8);
+  outline-offset: 3px;
+  border-radius: 6px;
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgb(56 189 248 / 0.35) transparent;
+  scrollbar-color: rgb(148 163 184 / 0.22) transparent;
 }
 
-/* Translucent glass with two chamfered corners. The 1px outline is a polygon
-   ring, because a CSS border disappears where clip-path cuts the corner. */
-.glass {
-  --edge: rgb(56 189 248 / 0.25);
-  position: relative;
-  background: rgb(4 11 22 / var(--glass-alpha));
-  backdrop-filter: blur(10px);
-  clip-path: polygon(
-    var(--chamfer) 0, 100% 0, 100% calc(100% - var(--chamfer)),
-    calc(100% - var(--chamfer)) 100%, 0 100%, 0 var(--chamfer)
-  );
+/* ---- Type ---- */
+
+.micro {
+  font-family: var(--font-data);
+  font-size: 0.625rem;
+  line-height: 1.4;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgb(148 163 184 / 0.72);
 }
-.glass::before {
+.meta {
+  font-family: var(--font-data);
+  font-size: 0.6875rem;
+  color: var(--color-meta);
+}
+.hero {
+  font-family: var(--font-hero);
+  font-weight: 600;
+  color: var(--color-optic);
+  text-shadow: 0 0 1.4rem rgb(56 189 248 / 0.38);
+}
+
+/* ---- Light ---- */
+
+.atmosphere {
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 45%, rgb(56 189 248 / 0.14) 0%, rgb(14 165 233 / 0.04) 35%, transparent 70%),
+    radial-gradient(ellipse at 50% 118%, rgb(45 212 191 / 0.07), transparent 55%), var(--color-lens);
+}
+.vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 52%, rgb(0 0 0 / 0.62) 100%);
+}
+/* Fine grain, so that the wide dark gradients do not show bands. */
+.vignette::after {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background: var(--edge);
-  clip-path: polygon(
-    evenodd,
-    var(--chamfer) 0, 100% 0, 100% calc(100% - var(--chamfer)),
-    calc(100% - var(--chamfer)) 100%, 0 100%, 0 var(--chamfer), var(--chamfer) 0,
-    calc(var(--chamfer) + 0.4px) 1px, calc(100% - 1px) 1px,
-    calc(100% - 1px) calc(100% - var(--chamfer) - 0.4px),
-    calc(100% - var(--chamfer) - 0.4px) calc(100% - 1px), 1px calc(100% - 1px),
-    1px calc(var(--chamfer) + 0.4px), calc(var(--chamfer) + 0.4px) 1px
-  );
+  opacity: 0.045;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-/* Clear glass over bright video would make the text unreadable, so dim what is behind it. */
-.over-video .glass {
-  backdrop-filter: blur(10px) brightness(0.4);
+.lit {
+  filter: drop-shadow(0 0 12px rgb(56 189 248 / 0.55));
+}
+
+/* ---- Surfaces ---- */
+
+.glass {
+  border: 1px solid rgb(56 189 248 / 0.1);
+  border-radius: 0.875rem;
+  background: rgb(5 9 17 / calc(var(--glass-alpha) * 0.84));
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1rem 3rem rgb(0 0 0 / 0.35);
+}
+/* Menus and drawers sit on top of other text, so they stay dark whatever the slider says. */
+.glass-solid {
+  background: rgb(4 8 15 / 0.93);
+  backdrop-filter: blur(18px);
 }
 .glass-amber {
-  --edge: var(--color-amber);
+  border-color: rgb(251 191 36 / 0.32);
 }
-.glass-crimson {
-  --edge: var(--color-crimson);
+.topbar {
+  position: relative;
 }
-.glass-hover:hover:not(:disabled) {
-  --edge: var(--color-ice);
+.topbar::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.08) 12%, rgb(56 189 248 / 0.22) 50%, rgb(255 255 255 / 0.08) 88%, transparent);
+}
+/* Over camera or screen video the rails need their own shade to stay readable. */
+.over-video :is(.rail, .topbar, .launcher) {
+  background: rgb(2 4 8 / calc(0.35 + var(--glass-alpha) * 0.6));
+  backdrop-filter: blur(14px) brightness(0.55);
+}
+.over-video .rail {
+  margin: 0.75rem -0.5rem 1.25rem;
+  padding: 1.1rem 1rem;
+  border-radius: 1rem;
+  width: 17.875rem;
 }
 
-.scanlines {
-  position: fixed;
+.section-rule {
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, rgb(148 163 184 / 0.2), transparent);
+}
+.tick {
+  width: 2px;
+  height: 0.625rem;
+  flex: none;
+  border-radius: 1px;
+  background: var(--color-ice);
+  box-shadow: 0 0 8px rgb(56 189 248 / 0.9);
+}
+
+/* Four small L brackets. */
+.corners {
+  position: absolute;
   inset: 0;
-  z-index: 40;
   pointer-events: none;
-  background: repeating-linear-gradient(rgb(125 211 252 / 0.028) 0 1px, transparent 1px 3px);
+  opacity: 0.35;
+  --c: var(--color-ice-soft);
+  background:
+    linear-gradient(var(--c) 0 0) 0 0 / 6px 1px, linear-gradient(var(--c) 0 0) 0 0 / 1px 6px,
+    linear-gradient(var(--c) 0 0) 100% 0 / 6px 1px, linear-gradient(var(--c) 0 0) 100% 0 / 1px 6px,
+    linear-gradient(var(--c) 0 0) 0 100% / 6px 1px, linear-gradient(var(--c) 0 0) 0 100% / 1px 6px,
+    linear-gradient(var(--c) 0 0) 100% 100% / 6px 1px, linear-gradient(var(--c) 0 0) 100% 100% / 1px 6px;
+  background-repeat: no-repeat;
 }
 
-/* Drawn on after boot, then they close in a little while a command runs. */
-.corner {
-  position: absolute;
-  width: 26px;
-  height: 26px;
-  fill: none;
-  stroke: var(--color-ice);
-  stroke-width: 1;
-  pointer-events: none;
-  transition: translate 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), stroke 0.2s;
-}
-.corner path {
-  stroke-dasharray: 1;
-  animation: draw 0.7s 0.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-@keyframes draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-}
-
-/* Panels fly in once the boot calibration ends. Only "from" is keyed, so no
-   transform is left behind to trap fixed overlays. */
-.hud[data-booted="false"] :is(header.glass, aside > *, main) {
-  opacity: 0;
-}
-.hud[data-booted="true"] > header {
-  animation: deploy-top 0.6s 0.05s var(--snap) backwards;
-}
-.hud[data-booted="true"] aside > * {
-  animation: deploy-left 0.65s var(--snap) backwards;
-}
-.hud[data-booted="true"] main ~ aside > * {
-  animation-name: deploy-right;
-}
-.hud[data-booted="true"] aside > :nth-child(1) {
-  animation-delay: 0.2s;
-}
-.hud[data-booted="true"] aside > :nth-child(2) {
-  animation-delay: 0.32s;
-}
-.hud[data-booted="true"] aside > :nth-child(3) {
-  animation-delay: 0.44s;
-}
-@keyframes deploy-top {
-  from {
-    opacity: 0;
-    transform: translateY(-60px);
-    filter: brightness(2.5);
-  }
-}
-@keyframes deploy-left {
-  from {
-    opacity: 0;
-    transform: perspective(900px) translateX(-90px) rotateY(38deg);
-    filter: brightness(2.5);
-  }
-}
-@keyframes deploy-right {
-  from {
-    opacity: 0;
-    transform: perspective(900px) translateX(90px) rotateY(-38deg);
-    filter: brightness(2.5);
-  }
-}
-
-/* A streak of light crosses the top bar each time the state changes. */
-.sweep {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 30%;
-  pointer-events: none;
-  opacity: 0;
-  background: linear-gradient(100deg, transparent, rgb(125 211 252 / 0.28), transparent);
-  animation: sweep 0.9s cubic-bezier(0.4, 0, 0.2, 1);
-}
-@keyframes sweep {
-  from {
-    transform: translateX(-100%);
-    opacity: 1;
-  }
-  to {
-    transform: translateX(340%);
-    opacity: 1;
-  }
-}
-
-.feed-row {
-  animation: feed-in 0.45s var(--snap);
-}
-@keyframes feed-in {
-  from {
-    opacity: 0;
-    transform: translateX(36px);
-    background: rgb(125 211 252 / 0.3);
-  }
-}
-.banner {
-  animation: deploy-top 0.5s var(--snap);
-}
+/* ---- Controls ---- */
 
 .led {
-  width: 7px;
-  height: 7px;
+  width: 0.375rem;
+  height: 0.375rem;
   flex: none;
+  border-radius: 50%;
   background: currentColor;
-  transform: rotate(45deg);
+  box-shadow: 0 0 8px currentColor, 0 0 2px currentColor;
 }
 .led-live {
   animation: led 1.1s ease-in-out infinite alternate;
 }
 @keyframes led {
   to {
-    opacity: 0.3;
+    opacity: 0.35;
   }
 }
 
-.boot-line {
-  opacity: 0;
-  animation: appear 0.15s forwards;
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 1.875rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid rgb(148 163 184 / 0.14);
+  border-radius: 0.5rem;
+  background: rgb(148 163 184 / 0.05);
+  color: var(--color-body);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color 0.18s, background 0.18s, border-color 0.18s, box-shadow 0.18s, transform 0.18s var(--snap);
 }
-@keyframes appear {
-  to {
-    opacity: 1;
-  }
+.btn:hover:enabled {
+  border-color: rgb(56 189 248 / 0.45);
+  background: rgb(56 189 248 / 0.1);
+  color: var(--color-optic);
+  box-shadow: 0 0 1.1rem rgb(56 189 248 / 0.16);
 }
-.iris-spin {
-  transform-origin: 0 0; /* the centre of the viewBox */
-  animation: iris 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+.btn:active:enabled {
+  transform: scale(0.97);
 }
-.iris-spin-back {
-  transform-origin: 0 0; /* the centre of the viewBox */
-  animation: iris 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) reverse both;
+.btn:disabled {
+  opacity: 0.38;
 }
-@keyframes iris {
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: 0.5rem;
+  color: rgb(148 163 184 / 0.75);
+  transition: color 0.18s, background 0.18s, box-shadow 0.18s, transform 0.18s var(--snap);
+}
+.icon-btn > svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+.icon-btn:hover:enabled {
+  color: var(--color-optic);
+  background: rgb(148 163 184 / 0.09);
+}
+.icon-btn:active:enabled {
+  transform: scale(0.92);
+}
+.icon-btn:disabled {
+  opacity: 0.32;
+}
+.icon-btn[aria-pressed="true"],
+.icon-btn[aria-expanded="true"] {
+  color: var(--color-ice-soft);
+  background: rgb(56 189 248 / 0.13);
+  box-shadow: inset 0 0 0 1px rgb(56 189 248 / 0.3);
+}
+.icon-btn[aria-pressed="true"] > svg {
+  filter: drop-shadow(0 0 5px rgb(56 189 248 / 0.8));
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 1.75rem;
+  height: 1rem;
+  border: 1px solid rgb(148 163 184 / 0.24);
+  border-radius: 1rem;
+  background: rgb(148 163 184 / 0.07);
+  transition: background 0.22s, border-color 0.22s, box-shadow 0.22s;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0.1875rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: rgb(148 163 184 / 0.7);
+  translate: 0 -50%;
+  transition: translate 0.28s var(--snap), background 0.22s, box-shadow 0.22s;
+}
+[aria-checked="true"] > .switch {
+  border-color: rgb(56 189 248 / 0.5);
+  background: rgb(56 189 248 / 0.2);
+  box-shadow: 0 0 0.75rem rgb(56 189 248 / 0.25);
+}
+[aria-checked="true"] > .switch::after {
+  translate: 0.75rem -50%;
+  background: #e0f2fe;
+  box-shadow: 0 0 8px 1px rgb(56 189 248 / 0.95);
+}
+
+.tickbox {
+  position: relative;
+  flex: none;
+  width: 0.8125rem;
+  height: 0.8125rem;
+  margin-top: 0.2rem;
+  border: 1px solid rgb(148 163 184 / 0.38);
+  border-radius: 0.25rem;
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+:hover:enabled > .tickbox {
+  border-color: var(--color-ice);
+  box-shadow: 0 0 8px rgb(56 189 248 / 0.35);
+}
+.tickbox::after {
+  content: "";
+  position: absolute;
+  inset: 0.15625rem;
+  border-radius: 0.125rem;
+  background: var(--color-ice);
+  box-shadow: 0 0 8px rgb(56 189 248 / 0.95);
+  scale: 0;
+  transition: scale 0.28s var(--snap);
+}
+[aria-checked="true"] > .tickbox {
+  border-color: rgb(56 189 248 / 0.6);
+  background: rgb(56 189 248 / 0.12);
+}
+[aria-checked="true"] > .tickbox::after {
+  scale: 1;
+}
+
+.slider {
+  appearance: none;
+  width: 100%;
+  height: 1rem;
+  background: transparent;
+}
+.slider::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--color-ice) var(--at), rgb(148 163 184 / 0.22) var(--at));
+}
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-top: calc(1px - 0.375rem);
+  border-radius: 50%;
+  background: #e0f2fe;
+  box-shadow: 0 0 10px 1px rgb(56 189 248 / 0.9);
+}
+.slider::-moz-range-track {
+  height: 2px;
+  background: rgb(148 163 184 / 0.22);
+}
+.slider::-moz-range-progress {
+  height: 2px;
+  background: var(--color-ice);
+}
+.slider::-moz-range-thumb {
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 0;
+  border-radius: 50%;
+  background: #e0f2fe;
+  box-shadow: 0 0 10px 1px rgb(56 189 248 / 0.9);
+}
+
+.menu {
+  animation: menu-in 0.2s var(--snap);
+}
+@keyframes menu-in {
   from {
-    transform: rotate(-140deg);
-  }
-}
-.iris-lock {
-  transform-origin: 0 0; /* the centre of the viewBox */
-  animation: lock 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-@keyframes lock {
-  from {
-    transform: scale(1.55);
     opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+/* A row that slides over and lights its left edge. */
+.row {
+  position: relative;
+  transition: background 0.2s, transform 0.28s var(--snap), color 0.2s;
+}
+.row::before {
+  content: "";
+  position: absolute;
+  inset: 22% auto 22% 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--color-ice);
+  box-shadow: 0 0 10px var(--color-ice);
+  opacity: 0;
+  scale: 1 0.2;
+  transition: opacity 0.2s, scale 0.28s var(--snap);
+}
+.row:hover:enabled,
+.row[data-active="true"] {
+  background: linear-gradient(90deg, rgb(56 189 248 / 0.1), transparent 85%);
+  color: var(--color-optic);
+}
+.row:hover:enabled {
+  transform: translateX(4px);
+}
+.row:hover:enabled::before,
+.row[data-active="true"]::before {
+  opacity: 1;
+  scale: 1;
+}
+
+/* The command bar. Its rim lights up while Claude works. */
+.command {
+  border-radius: 1.625rem;
+  border-color: rgb(56 189 248 / 0.18);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 0 2.75rem rgb(56 189 248 / 0.1), 0 1rem 3rem rgb(0 0 0 / 0.5);
+  transition: border-color 0.25s, box-shadow 0.25s;
+}
+.command:focus-within {
+  border-color: rgb(56 189 248 / 0.5);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.09), 0 0 3.25rem rgb(56 189 248 / 0.2), 0 1rem 3rem rgb(0 0 0 / 0.5);
+}
+.send {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: 50%;
+  background: rgb(148 163 184 / 0.1);
+  color: rgb(148 163 184 / 0.6);
+  transition: background 0.2s, color 0.2s, box-shadow 0.2s, transform 0.18s var(--snap);
+}
+.send:enabled {
+  background: linear-gradient(140deg, #bae6fd, #38bdf8);
+  color: #04121d;
+  box-shadow: 0 0 1.4rem rgb(56 189 248 / 0.6);
+}
+.send:hover:enabled {
+  transform: scale(1.07);
+}
+
+/* The voice card is the one lit card on the rails. */
+.comms {
+  position: relative;
+  border: 1px solid rgb(148 163 184 / 0.1);
+  border-radius: 0.875rem;
+  background: linear-gradient(160deg, rgb(56 189 248 / 0.07), rgb(167 139 250 / 0.05) 60%, transparent), rgb(5 9 17 / 0.5);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  transition: border-color 0.4s, box-shadow 0.4s;
+}
+.comms[data-live="true"] {
+  border-color: rgb(140 170 250 / 0.5);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), -0.4rem 0 2.2rem rgb(56 189 248 / 0.2), 0.4rem 0 2.2rem rgb(167 139 250 / 0.2);
+}
+.talk {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  min-height: 2.75rem;
+  border: 1px solid rgb(56 189 248 / 0.32);
+  border-radius: 0.625rem;
+  background: linear-gradient(100deg, rgb(56 189 248 / 0.2), rgb(167 139 250 / 0.16));
+  color: var(--color-optic);
+  transition: border-color 0.2s, box-shadow 0.2s, transform 0.18s var(--snap);
+}
+.talk:hover:enabled {
+  border-color: rgb(125 211 252 / 0.75);
+  box-shadow: 0 0 1.6rem rgb(56 189 248 / 0.25);
+}
+.talk:active:enabled {
+  transform: scale(0.985);
+}
+.talk:disabled {
+  opacity: 0.4;
+}
+
+/* ---- Arrival ---- */
+
+.hud[data-booted="false"] :is(.topbar, .rail > *, main) {
+  opacity: 0;
+}
+.hud[data-booted="true"] .topbar {
+  animation: arrive 0.9s 0.05s var(--snap) backwards;
+  --from: 0 -1.5rem;
+}
+.hud[data-booted="true"] .rail > * {
+  animation: arrive 0.9s calc(0.15s + var(--i, 0) * 0.09s) var(--snap) backwards;
+  --from: -2rem 0;
+}
+.hud[data-booted="true"] main ~ .rail > * {
+  --from: 2rem 0;
+}
+.hud[data-booted="true"] main {
+  animation: arrive 1s 0.35s var(--snap) backwards;
+  --from: 0 1.25rem;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: var(--from);
+    filter: blur(6px);
+  }
+}
+
+.wire-row {
+  animation: wire-in 0.5s var(--snap);
+}
+@keyframes wire-in {
+  from {
+    opacity: 0;
+    translate: 1.25rem 0;
+  }
+}
+.node {
+  position: absolute;
+  top: 0.45rem;
+  left: -0.25rem;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 9px currentColor, 0 0 0 3px var(--color-lens);
+}
+
+.caption {
+  animation: caption-in 0.45s var(--snap);
+  transition: opacity 0.8s, filter 0.8s;
+}
+.caption[data-faded="true"] {
+  opacity: 0;
+  filter: blur(4px);
+}
+@keyframes caption-in {
+  from {
+    opacity: 0;
+    translate: 0 0.6rem;
   }
 }
 
 .drawer {
-  animation: rise 0.38s var(--snap);
+  animation: rise 0.42s var(--snap);
 }
 @keyframes rise {
   from {
-    transform: translateY(24px);
-    clip-path: inset(100% 0 0 0);
-    filter: brightness(2.5);
+    opacity: 0;
+    clip-path: inset(30% 0 0 0 round 0.875rem);
+    translate: 0 1.5rem;
   }
 }
+.sec {
+  color: var(--color-ice);
+  text-shadow: 0 0 10px rgb(56 189 248 / 0.8);
+}
+
+/* ---- Lens activation ---- */
+
+.boot {
+  background:
+    radial-gradient(circle at 50% 44%, rgb(56 189 248 / 0.13), rgb(14 165 233 / 0.03) 38%, transparent 62%),
+    var(--color-lens);
+  transition: opacity 0.45s ease-out;
+}
+.boot[data-leaving="true"] {
+  opacity: 0;
+  pointer-events: none;
+}
+.boot[data-leaving="true"] .lens {
+  transform: scale(1.9);
+  filter: blur(6px);
+}
+.lens {
+  position: relative;
+  width: min(50vh, 72vw);
+  aspect-ratio: 1;
+  transition: transform 0.55s cubic-bezier(0.5, 0, 0.75, 0), filter 0.45s;
+}
+.lens > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.lens-pulse {
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(56 189 248 / 0.3), transparent 62%);
+  animation: lens-pulse 0.8s ease-in-out infinite alternate;
+}
+@keyframes lens-pulse {
+  from {
+    transform: scale(0.8);
+    opacity: 0.4;
+  }
+  to {
+    transform: scale(1.12);
+    opacity: 0.9;
+  }
+}
+.lens-a {
+  animation: lens-turn 1.9s var(--snap) both;
+  --turn: -150deg;
+  --size: 1.25;
+}
+.lens-b {
+  animation: lens-turn 1.9s 0.05s var(--snap) both;
+  --turn: 200deg;
+  --size: 0.7;
+}
+.lens-c {
+  animation: lens-turn 1.7s 0.1s var(--snap) both;
+  --turn: -80deg;
+  --size: 0.35;
+}
+@keyframes lens-turn {
+  from {
+    transform: rotate(var(--turn)) scale(var(--size));
+    opacity: 0;
+  }
+}
+.lens-sweep {
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 66%, rgb(56 189 248 / 0.03) 68%, rgb(56 189 248 / 0.45) 99.6%, rgb(224 242 254 / 0.9) 100%);
+  mask: radial-gradient(circle, transparent 23%, #000 23.6% 44%, transparent 44.6%);
+  animation: spin 1.1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.boot-line {
+  animation: arrive 0.4s var(--snap) backwards;
+  --from: 0 0.5rem;
+}
+
+/* ---- Replies ---- */
 
 .md {
-  font-size: 1rem;
-  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .md > * + * {
-  margin-top: 0.65rem;
+  margin-top: 0.7rem;
 }
 .md h1,
 .md h2,
 .md h3 {
-  font-weight: 700;
-  color: var(--color-ice-soft);
+  font-family: var(--font-hero);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-optic);
+}
+.md strong {
+  color: var(--color-optic);
 }
 .md ul {
-  list-style: square;
-  padding-left: 1.2rem;
+  list-style: disc;
+  padding-left: 1.1rem;
 }
 .md ol {
   list-style: decimal;
   padding-left: 1.4rem;
 }
+.md li::marker {
+  color: var(--color-ice);
+}
 .md a {
   color: var(--color-ice-soft);
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .md code {
   font-family: var(--font-data);
   font-variant-ligatures: none; /* show => and !== as typed */
-  font-size: 0.82em;
+  font-size: 0.92em;
   color: var(--color-ice-soft);
 }
 .md pre {
   overflow-x: auto;
-  padding: 0.7rem 0.9rem;
-  background: rgb(2 6 14 / 0.75);
-  border: 1px solid rgb(56 189 248 / 0.22);
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--hairline);
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 0.35);
 }
 .md pre code {
-  color: var(--color-optic);
+  color: var(--color-body);
 }
 .md table {
   display: block;
@@ -306,22 +684,22 @@ summary {
 }
 .md th,
 .md td {
-  border: 1px solid rgb(56 189 248 / 0.25);
-  padding: 0.25rem 0.6rem;
+  border-bottom: 1px solid var(--hairline);
+  padding: 0.35rem 1.25rem 0.35rem 0;
   text-align: left;
 }
+.md th {
+  color: var(--color-meta);
+  font-weight: 500;
+}
 
-@media (prefers-reduced-motion: reduce) {
-  .led-live,
-  .corner path,
-  .iris-spin,
-  .iris-spin-back,
-  .iris-lock,
-  .drawer,
-  .banner,
-  .sweep,
-  .feed-row,
-  .hud :is(header, aside > *) {
-    animation: none !important;
-  }
+/* ---- Low motion, from the system or from the button in the top bar ---- */
+
+.low-motion *,
+.low-motion *::before,
+.low-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
 }

@@ -1,8 +1,8 @@
 import { TriangleAlert } from "lucide-react";
-import DecryptedText from "@/components/reactbits/DecryptedText";
 import { useHud } from "../lib/store";
+import { Decrypt } from "./ui";
 
-/** GUESS: amber, because crimson is kept for confirmations and errors. */
+/** Amber, because crimson is kept for confirmations and errors. */
 export function StatusBanner() {
   const link = useHud((s) => s.link);
   const status = useHud((s) => s.status);
@@ -12,13 +12,13 @@ export function StatusBanner() {
       : [status?.banner, status?.detail];
   if (!headline) return null;
   return (
-    <div className="banner mx-auto max-w-2xl">
-      <div role="alert" className="glass glass-amber flex items-center gap-3 px-5 py-2.5 text-amber">
-        <TriangleAlert size={22} strokeWidth={1.5} className="shrink-0" />
-        <div className="leading-tight">
-          <p className="text-lg font-bold tracking-wide"><DecryptedText key={headline} text={headline} animateOn="view" speed={30} maxIterations={10} /></p>
-          {detail && <p className="text-[15px] text-optic">{detail}</p>}
-        </div>
+    <div role="alert" className="caption glass glass-solid glass-amber mx-auto flex max-w-xl items-center gap-3.5 px-5 py-3">
+      <TriangleAlert className="size-5 shrink-0 text-amber" strokeWidth={1.5} />
+      <div>
+        <p className="font-data text-xs tracking-[0.14em] text-amber">
+          <Decrypt text={headline} />
+        </p>
+        {detail && <p className="mt-0.5 text-[0.8125rem] leading-snug text-body">{detail}</p>}
       </div>
     </div>
   );

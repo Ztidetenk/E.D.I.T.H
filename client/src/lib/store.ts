@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { LinkStatus } from "@edith/shared/protocol";
+import type { BrainRoute } from "@edith/shared/protocol";
+import { isTier, type Tier } from "@edith/shared/routing";
 import type { TelemetryMessage } from "@edith/shared/telemetry";
 
 export type Mode = "orbital" | "ar" | "screen";
@@ -54,21 +56,47 @@ export interface HudState {
   listening: boolean;
   /** True while E.D.I.T.H. talks. Set by the voice module. */
   speaking: boolean;
-  /** Set to an action's name to lock the reticle crimson. */
+  /** Set to an action's name to lock the core crimson. */
   gate: string | null;
+  /** The model tier picked by hand. null lets the server choose for each command. */
+  pick: Tier | null;
+  /** In automatic routing, lets Haiku decide when the wording is unclear. */
+  classify: boolean;
+  /** What answered the latest command, as the server reported it. */
+  route: BrainRoute | null;
+  /** Recent readings for the sparklines, oldest first. */
+  history: { cpu: number[]; ram: number[] };
+  /** Holds decorative motion still. */
+  lowMotion: boolean;
+  /** Brackets that lock onto controls. */
+  cursor: boolean;
 }
+
+const SAMPLES = 60;
 
 const OPACITY_KEYS = { opacity: "edith.opacity", videoOpacity: "edith.videoOpacity" };
 
-function savedOpacity(field: keyof typeof OPACITY_KEYS, fallback: number): number {
+function saved(key: string): string | null {
   try {
-    const saved = localStorage.getItem(OPACITY_KEYS[field]);
-    const n = Number(saved);
-    return saved !== null && n >= 0 && n <= 1 ? n : fallback;
+    return localStorage.getItem(key);
   } catch {
-    return fallback;
+    return null;
   }
 }
+function save(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage can be blocked; the choice still holds for this visit.
+  }
+}
+function savedOpacity(field: keyof typeof OPACITY_KEYS, fallback: number): number {
+  const value = saved(OPACITY_KEYS[field]);
+  const n = Number(value);
+  return value !== null && n >= 0 && n <= 1 ? n : fallback;
+}
+const savedPick = saved("edith.pick");
+const prefersStill = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let state: HudState = {
   booted: false,
@@ -91,6 +119,12 @@ let state: HudState = {
   listening: false,
   speaking: false,
   gate: null,
+  pick: isTier(savedPick) ? savedPick : null,
+  classify: saved("edith.classify") === "on",
+  route: null,
+  history: { cpu: [], ram: [] },
+  lowMotion: (saved("edith.lowMotion") ?? (prefersStill ? "on" : "off")) === "on",
+  cursor: saved("edith.cursor") !== "off",
 };
 
 const listeners = new Set<() => void>();
@@ -107,10 +141,12 @@ export function useHud<T>(pick: (s: HudState) => T): T {
   return useSyncExternalStore(subscribeHud, () => pick(state));
 }
 
-/** Read every frame by the globe, so it lives outside React state. */
+/** Read every frame by the core, so it lives outside React state. */
 export const reticle = {
   /** Mic amplitude, 0 to 1. Written by the voice panel. */
   level: 0,
+  /** Loudness of E.D.I.T.H.'s own voice, 0 to 1. Written while it speaks. */
+  voice: 0,
   /** Kicked to 1 by each stream event, then decays in the scene. */
   pulse: 0,
 };
@@ -124,6 +160,12 @@ export function pushFeed(kind: FeedItem["kind"], name: string, detail = "") {
   setHud({ feed: [...state.feed, item].slice(-200) });
 }
 
+export function recordTelemetry(telemetry: TelemetryMessage) {
+  const push = (list: number[], value: number | null) => (value === null ? list : [...list, value].slice(-SAMPLES));
+  const { cpu, ram } = state.history;
+  setHud({ telemetry, history: { cpu: push(cpu, telemetry.cpu), ram: push(ram, telemetry.ram) } });
+}
+
 export function patchExchange(id: string, patch: (e: Exchange) => Partial<Exchange>) {
   setHud({ exchanges: state.exchanges.map((e) => (e.id === id ? { ...e, ...patch(e) } : e)) });
 }
@@ -134,11 +176,19 @@ export const glassOpacity = (s: HudState) => (s.mode === "orbital" ? s.opacity :
 export function setOpacity(value: number) {
   const field = state.mode === "orbital" ? "opacity" : "videoOpacity";
   setHud({ [field]: value });
-  try {
-    localStorage.setItem(OPACITY_KEYS[field], String(value));
-  } catch {
-    // Storage can be blocked; the slider still works for this visit.
-  }
+  save(OPACITY_KEYS[field], String(value));
+}
+
+export function setPick(pick: Tier | null) {
+  setHud({ pick });
+  save("edith.pick", pick ?? "auto");
+}
+
+/** Turns one of the operator's saved switches over. */
+export function flip(field: "classify" | "lowMotion" | "cursor") {
+  const on = !state[field];
+  setHud({ [field]: on });
+  save(`edith.${field}`, on ? "on" : "off");
 }
 
 /** Fill the command bar from outside, for example from voice. */

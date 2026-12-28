@@ -1,1 +1,1 @@
-export { DirectivesPanel } from "./DirectivesPanel";
+export { DirectivesPanel, SchedulePanel } from "./DirectivesPanel";
