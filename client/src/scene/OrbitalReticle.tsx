@@ -405,8 +405,6 @@ function start(host: HTMLElement): () => void {
   const pacer = new Pacer(savedDetail());
   const applyDetail = () => {
     rendering.detail = DETAIL[pacer.level]!;
-    // The softer levels also drop the blur behind glass, which is costly over motion.
-    document.documentElement.dataset.detail = pacer.level > 1 ? "light" : "full";
   };
   applyDetail();
 

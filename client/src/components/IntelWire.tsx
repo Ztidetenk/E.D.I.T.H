@@ -1,3 +1,5 @@
+import { Check, ChevronDown, Copy } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useHud, type FeedItem } from "../lib/store";
 
 const COLOR: Record<FeedItem["kind"], string> = {
@@ -9,7 +11,28 @@ const COLOR: Record<FeedItem["kind"], string> = {
 
 const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour12: false }).slice(0, 5);
 
+function CopyButton({ text }: { text: string }) {
+  const [result, setResult] = useState<"copied" | "failed" | null>(null);
+  useEffect(() => {
+    if (!result) return;
+    const t = setTimeout(() => setResult(null), 1800);
+    return () => clearTimeout(t);
+  }, [result]);
+  const copy = () =>
+    navigator.clipboard.writeText(text).then(
+      () => setResult("copied"),
+      () => setResult("failed"),
+    );
+  return (
+    <button type="button" className="btn mt-2" onClick={copy}>
+      {result === "copied" ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+      <span aria-live="polite">{result === "copied" ? "Copied" : result === "failed" ? "Select the text to copy it" : "Copy"}</span>
+    </button>
+  );
+}
+
 function Row({ item }: { item: FeedItem }) {
+  const [open, setOpen] = useState(false);
   return (
     <li className="wire-row relative pb-3 pl-4">
       <span className={`node ${COLOR[item.kind]}`} aria-hidden />
@@ -24,9 +47,24 @@ function Row({ item }: { item: FeedItem }) {
         <time className="meta shrink-0 text-[0.625rem]!">{clock(item.at)}</time>
       </div>
       {item.detail && (
-        <p className="mt-1 truncate text-xs text-slate-400" title={item.detail}>
-          {item.detail}
-        </p>
+        <>
+          <button
+            type="button"
+            className="mt-1 flex w-full items-center gap-1.5 text-left text-xs text-slate-400 transition-colors hover:text-optic"
+            aria-expanded={open}
+            aria-label={`${open ? "Close" : "Open"} ${item.name}: ${item.detail}`}
+            onClick={() => setOpen(!open)}
+          >
+            <span className="min-w-0 flex-1 truncate">{open ? "Full entry" : item.detail}</span>
+            <ChevronDown className={`size-3 shrink-0 text-slate-600 transition-transform ${open ? "rotate-180" : ""}`} />
+          </button>
+          {open && (
+            <div className="caption mt-1.5">
+              <p className="text-xs leading-relaxed break-words whitespace-pre-wrap text-body select-text">{item.detail}</p>
+              <CopyButton text={`${item.name}: ${item.detail}`} />
+            </div>
+          )}
+        </>
       )}
     </li>
   );

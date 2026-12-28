@@ -70,6 +70,12 @@ Say "EDITH" and a command, or hold Alt+Space, the voice button or the microphone
 
 Windows can keep Alt+Space for its own window menu. If so, use the button.
 
+## Smooth motion
+
+The core draws at full sharpness and drops a step when your machine misses 60 fps for two seconds. The motion stays the same. The gauge button in the top bar shows the measured frame rate, the sharpness and the graphics chip that Chrome uses.
+
+If the core stands still, motion is off. Windows asks for that when "Animation effects" is off. Press "Turn motion on" under the core.
+
 ## AR Vision and Screen Intel
 
 AR Vision shows your camera behind the HUD and marks faces and objects. Screen Intel shows a screen or window you pick. The camera or sharing stops when you leave the mode.

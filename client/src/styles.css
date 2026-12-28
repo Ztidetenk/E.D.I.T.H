@@ -134,7 +134,8 @@ button:disabled {
   background: rgb(4 8 15 / 0.93);
   backdrop-filter: blur(18px);
 }
-[data-detail="light"] .hud:not(.over-video) :is(.glass, .topbar nav) {
+/* Over the dark backdrop the blur hardly shows, and blurring a moving core is slow. */
+.hud:not(.over-video) :is(.glass, .topbar nav) {
   backdrop-filter: none;
 }
 .glass-amber {
