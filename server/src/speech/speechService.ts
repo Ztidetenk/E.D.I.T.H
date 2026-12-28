@@ -12,6 +12,7 @@ export class SpeechService {
   readonly #onStatus: (status: SpeechStatus) => void;
   #voice: Synthesizer | null = null;
   #queue: Promise<unknown> = Promise.resolve();
+  #opening: Promise<void> = Promise.resolve();
 
   constructor(dir: string, load: LoadSynthesizer, onStatus: (status: SpeechStatus) => void) {
     this.#dir = dir;
@@ -26,7 +27,7 @@ export class SpeechService {
 
   /** Loads the model if an earlier run downloaded it. */
   async start(): Promise<void> {
-    if (existsSync(this.#marker)) await this.#open({ state: "loading" });
+    if (existsSync(this.#marker)) await (this.#opening = this.#open({ state: "loading" }));
   }
 
   async download(): Promise<void> {
@@ -34,10 +35,13 @@ export class SpeechService {
     await this.#open({ state: "downloading", percent: 0 });
   }
 
-  say(text: string, voice: NaturalVoiceId): Promise<Uint8Array> {
-    const synthesizer = this.#voice;
-    if (!synthesizer) return Promise.reject(new Error("The natural voice is not ready."));
-    const result = this.#queue.then(() => synthesizer.say(text, voice));
+  /** Waits while the model loads. A sentence that was cancelled before its turn is skipped. */
+  say(text: string, voice: NaturalVoiceId, cancelled?: AbortSignal): Promise<Uint8Array> {
+    const result = Promise.all([this.#queue, this.status.state === "loading" && this.#opening]).then(() => {
+      cancelled?.throwIfAborted();
+      if (!this.#voice) throw new Error("The natural voice is not ready.");
+      return this.#voice.say(text, voice);
+    });
     this.#queue = result.catch(() => {});
     return result;
   }

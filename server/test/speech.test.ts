@@ -1,10 +1,14 @@
+import { fork } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { NATURAL_VOICES, type SpeechStatus } from "@edith/shared/speech";
-import { type LoadSynthesizer, RECIPES } from "../src/speech/kokoro.ts";
+import { engineLoader } from "../src/speech/engineProcess.ts";
+import { type LoadSynthesizer, RECIPES, trimSilence } from "../src/speech/kokoro.ts";
 import { SpeechService } from "../src/speech/speechService.ts";
 
 let dir: string;
@@ -76,4 +80,69 @@ it("has a recipe for each voice, with weights that add up to one", () => {
   for (const { id } of NATURAL_VOICES) {
     expect(Object.values(RECIPES[id].mix).reduce((a, b) => a + b)).toBeCloseTo(1);
   }
+});
+
+it("waits for a model that is still loading, instead of failing", async () => {
+  await service(async () => ({ say: async () => new Uint8Array() })).speech.download();
+  let loaded = () => {};
+  const { speech } = service(async () => {
+    await new Promise<void>((resolve) => (loaded = resolve));
+    return { say: async (text) => new TextEncoder().encode(text) };
+  });
+  void speech.start();
+  const said = speech.say("hi", "velvet");
+  loaded();
+  expect(new TextDecoder().decode(await said)).toBe("hi");
+});
+
+it("skips a sentence that was cancelled before its turn", async () => {
+  const made: string[] = [];
+  const { speech } = service(async () => ({
+    say: async (text) => {
+      made.push(text);
+      await new Promise((r) => setTimeout(r, 5));
+      return new Uint8Array();
+    },
+  }));
+  await speech.download();
+  const cancel = new AbortController();
+  const results = Promise.allSettled([speech.say("a", "velvet"), speech.say("old", "velvet", cancel.signal), speech.say("new", "velvet")]);
+  cancel.abort();
+  await results;
+  expect(made).toEqual(["a", "new"]);
+});
+
+it("runs the engine in its own process, and starts a new one after a crash", async () => {
+  const engine = engineLoader(fileURLToPath(new URL("./fixtures/fake-engine.js", import.meta.url)));
+  try {
+    const voice = await engine.load(dir, () => {});
+    const say = async (text: string) => new TextDecoder().decode(await voice.say(text, "velvet"));
+    const first = await say("pid");
+    expect(first).not.toBe(String(process.pid));
+    expect(await say("pid")).toBe(first);
+    await expect(say("crash")).rejects.toThrow("stopped");
+    expect(await say("pid")).not.toBe(first);
+  } finally {
+    engine.stop();
+  }
+}, 20_000);
+
+it("starts the real engine file on this system", async () => {
+  const child = fork(fileURLToPath(new URL("../src/speech/engine.ts", import.meta.url)), { serialization: "advanced" });
+  const answer = once(child, "message");
+  child.send({ type: "say", id: 7, text: "hi", voice: "velvet" });
+  expect((await answer)[0]).toMatchObject({ type: "sayFailed", id: 7, message: expect.stringContaining("not loaded") });
+  const exit = once(child, "exit");
+  // What a server that was killed leaves behind.
+  child.disconnect();
+  await exit;
+}, 30_000);
+
+it("cuts the silence around the words and keeps a short pause", () => {
+  const audio = new Float32Array(24_000 * 3);
+  audio.fill(0.5, 24_000, 48_000);
+  const seconds = (ends: boolean) => trimSilence(audio, ends).length / 24_000;
+  expect(seconds(true)).toBeCloseTo(1.34, 2);
+  expect(seconds(false)).toBeCloseTo(1.16, 2);
+  expect(trimSilence(new Float32Array(10), true)).toHaveLength(10);
 });
