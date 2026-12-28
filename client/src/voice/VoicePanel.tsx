@@ -1,9 +1,9 @@
 import { Mic, MicOff, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { ListenerState } from "./listener.ts";
-import type { MicMeter } from "./micLevel.ts";
-import { localVoices, pickVoice, savedVoice, saveVoice, speak } from "./speech.ts";
-import type { Voice } from "./useVoice.ts";
+import type { ListenerState } from "./listener";
+import type { MicMeter } from "./micLevel";
+import { localVoices, pickVoice, savedVoice, saveVoice, speak } from "./speech";
+import { useVoiceLink } from "./useVoiceLink";
 
 const STATE_TEXT: Record<ListenerState, string> = {
   off: "MIC OFF",
@@ -14,7 +14,7 @@ const STATE_TEXT: Record<ListenerState, string> = {
 };
 
 const BUTTON =
-  "border border-[#38BDF8]/40 px-2 py-1.5 text-xs text-[#7DD3FC] hover:bg-[#38BDF8]/15 disabled:opacity-40 disabled:hover:bg-transparent";
+  "border border-ice/40 px-2 py-1.5 text-sm text-ice-soft hover:bg-ice/15 disabled:opacity-40 disabled:hover:bg-transparent";
 
 function Waveform({ meter }: { meter: MicMeter | null }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -55,14 +55,14 @@ function VoiceSelect() {
     return () => speechSynthesis.removeEventListener("voiceschanged", update);
   }, []);
   if (voices.length === 0) {
-    return <p className="text-xs text-[#F0F9FF]/70">No on-device voice is installed, so E.D.I.T.H. replies in text only.</p>;
+    return <p className="text-sm text-optic/70">No on-device voice is installed, so E.D.I.T.H. replies in text only.</p>;
   }
   const current = pickVoice(voices, chosen);
   return (
     <div className="flex gap-1">
       <select
         aria-label="E.D.I.T.H. voice"
-        className="min-w-0 flex-1 border border-[#38BDF8]/40 bg-[#040B16] px-1 py-1.5 text-xs text-[#F0F9FF]"
+        className="min-w-0 flex-1 border border-ice/40 bg-lens px-1 py-1.5 text-sm text-optic"
         value={current?.voiceURI ?? ""}
         onChange={(e) => {
           saveVoice(e.target.value);
@@ -83,19 +83,26 @@ function VoiceSelect() {
   );
 }
 
-export function VoicePanel({ voice }: { voice: Voice }) {
+function Option({ on, onChange, children }: { on: boolean; onChange: (on: boolean) => void; children: string }) {
+  return (
+    <label className="flex items-center gap-2 text-sm font-semibold text-ice-soft">
+      <input type="checkbox" className="accent-ice" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      {children}
+    </label>
+  );
+}
+
+export function VoicePanel() {
+  const { voice, autoSend, setAutoSend, spoken, setSpoken } = useVoiceLink();
   const { support, state, interim, error, wake, installing, meter } = voice;
   const ready = support?.state === "ready";
   return (
-    <section aria-label="Voice link" className="flex flex-col gap-2">
-      <div className="flex items-center justify-between text-xs tracking-widest">
-        <h2 className="text-[#7DD3FC]">VOICE LINK</h2>
-        <span role="status" className="text-[#F0F9FF]/80">
-          {ready ? STATE_TEXT[state] : "UNAVAILABLE"}
-        </span>
-      </div>
+    <div className="flex flex-col gap-2">
+      <span role="status" className="font-data text-xs text-ice-soft">
+        {ready ? STATE_TEXT[state] : "UNAVAILABLE"}
+      </span>
       {support && support.state !== "ready" && (
-        <div role="alert" className="border border-amber-400/60 p-2 text-xs leading-relaxed text-amber-200">
+        <div role="alert" className="border border-amber/60 p-2 text-sm leading-relaxed text-amber">
           <p>{support.message}</p>
           {support.state === "download" && (
             <button type="button" className={`${BUTTON} mt-2`} disabled={installing} onClick={() => void voice.install()}>
@@ -105,7 +112,7 @@ export function VoicePanel({ voice }: { voice: Voice }) {
         </div>
       )}
       <Waveform meter={meter} />
-      {interim && <p className="text-sm text-[#F0F9FF]">{interim}</p>}
+      {interim && <p className="text-sm text-optic">{interim}</p>}
       <div className="grid grid-cols-2 gap-1">
         <button type="button" className={BUTTON} disabled={!ready} aria-pressed={wake} onClick={() => voice.setWake(!wake)}>
           {wake ? "Wake word on" : "Wake word off"}
@@ -126,11 +133,17 @@ export function VoicePanel({ voice }: { voice: Voice }) {
         </button>
       </div>
       {error && (
-        <p role="alert" className="text-xs text-[#EF4444]">
+        <p role="alert" className="text-sm text-crimson">
           {error}
         </p>
       )}
+      <Option on={autoSend} onChange={setAutoSend}>
+        Send spoken commands at once
+      </Option>
+      <Option on={spoken} onChange={setSpoken}>
+        Speak replies
+      </Option>
       <VoiceSelect />
-    </section>
+    </div>
   );
 }

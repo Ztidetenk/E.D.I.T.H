@@ -1,3 +1,3 @@
-export { DronePanel } from "./DronePanel.tsx";
-export { TerminalDeck } from "./TerminalDeck.tsx";
-export { useDrones, type DroneLink, type Drones } from "./useDrones.ts";
+export { DronePanel } from "./DronePanel";
+export { TerminalDeck } from "./TerminalDeck";
+export { standDown } from "./store";

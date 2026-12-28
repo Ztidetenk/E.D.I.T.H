@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { VoiceListener, type ListenerState } from "./listener.ts";
-import { checkSupport, createLocalRecognition, type Recognition } from "./onDevice.ts";
-import { afterWakeWord, isStandDown } from "./phrases.ts";
-import { pickVoice } from "./speech.ts";
+import { VoiceListener, type ListenerState } from "./listener";
+import { checkSupport, createLocalRecognition, type Recognition } from "./onDevice";
+import { afterWakeWord, isStandDown } from "./phrases";
+import { pickVoice } from "./speech";
 
 class FakeRecognition extends EventTarget {
   static made: FakeRecognition[] = [];

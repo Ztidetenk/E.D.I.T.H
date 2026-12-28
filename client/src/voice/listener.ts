@@ -1,5 +1,5 @@
-import type { Recognition, RecognitionResultEvent } from "./onDevice.ts";
-import { afterWakeWord } from "./phrases.ts";
+import type { Recognition, RecognitionResultEvent } from "./onDevice";
+import { afterWakeWord } from "./phrases";
 
 export type ListenerState = "off" | "standby" | "armed" | "talking" | "muted";
 

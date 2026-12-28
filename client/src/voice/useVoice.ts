@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { VoiceListener, type ListenerState } from "./listener.ts";
-import { openMicMeter, type MicMeter } from "./micLevel.ts";
-import { checkSupport, createLocalRecognition, installLanguage, type Support } from "./onDevice.ts";
-import { isStandDown } from "./phrases.ts";
-import { isSpeaking, onSpeakingChange, stopSpeaking } from "./speech.ts";
+import { VoiceListener, type ListenerState } from "./listener";
+import { openMicMeter, type MicMeter } from "./micLevel";
+import { checkSupport, createLocalRecognition, installLanguage, type Support } from "./onDevice";
+import { isStandDown } from "./phrases";
+import { isSpeaking, onSpeakingChange, stopSpeaking } from "./speech";
 
 export interface VoiceOptions {
   lang?: string;

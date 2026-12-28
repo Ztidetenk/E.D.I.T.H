@@ -3,17 +3,17 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { Square, X } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { LED } from "./DronePanel.tsx";
-import type { DroneLink, Drones } from "./useDrones.ts";
+import { LED } from "./DronePanel";
+import { openTerminalDeck } from "../lib/store";
+import { onDroneMessage, sendDrone, useDrones } from "./store";
 
-function DroneTerminal({ id, link, visible }: { id: string; link: DroneLink; visible: boolean }) {
+function DroneTerminal({ id, connected, visible }: { id: string; connected: boolean; visible: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<{ term: Terminal; fit: () => void } | null>(null);
-  const { send, subscribe, connected } = link;
 
   useEffect(() => {
     const term = new Terminal({
-      fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+      fontFamily: '"JetBrains Mono", monospace',
       fontSize: 13,
       cursorBlink: true,
       scrollback: 5000,
@@ -28,7 +28,7 @@ function DroneTerminal({ id, link, visible }: { id: string; link: DroneLink; vis
     };
     let last = 0;
     let replaying = false;
-    const off = subscribe((m) => {
+    const off = onDroneMessage((m) => {
       if (m.type === "drone.replay" && m.id === id) {
         last = m.seq;
         replaying = true;
@@ -41,9 +41,9 @@ function DroneTerminal({ id, link, visible }: { id: string; link: DroneLink; vis
     });
     // Old output can contain questions to the terminal. Answering them again would type junk into the program.
     term.onData((data) => {
-      if (!replaying) send({ type: "drone.input", id, data });
+      if (!replaying) sendDrone({ type: "drone.input", id, data });
     });
-    term.onResize(({ cols, rows }) => send({ type: "drone.resize", id, cols, rows }));
+    term.onResize(({ cols, rows }) => sendDrone({ type: "drone.resize", id, cols, rows }));
     const observer = new ResizeObserver(fit);
     observer.observe(host.current!);
     terminal.current = { term, fit };
@@ -53,17 +53,17 @@ function DroneTerminal({ id, link, visible }: { id: string; link: DroneLink; vis
       term.dispose();
       terminal.current = null;
     };
-  }, [id, send, subscribe]);
+  }, [id]);
 
   useEffect(() => {
     if (!connected) return;
-    send({ type: "drone.attach", id });
+    sendDrone({ type: "drone.attach", id });
     const t = terminal.current;
     if (t && host.current?.offsetWidth) {
       t.fit();
-      send({ type: "drone.resize", id, cols: t.term.cols, rows: t.term.rows });
+      sendDrone({ type: "drone.resize", id, cols: t.term.cols, rows: t.term.rows });
     }
-  }, [connected, id, send]);
+  }, [connected, id]);
 
   useEffect(() => {
     if (!visible) return;
@@ -75,34 +75,34 @@ function DroneTerminal({ id, link, visible }: { id: string; link: DroneLink; vis
 }
 
 /** One tab for each drone. Closing the deck or the page leaves the drones running. */
-export function TerminalDeck({ control }: { control: Drones }) {
-  const { drones, selected, link } = control;
+export function TerminalDeck() {
+  const { drones, selected, connected } = useDrones();
   return (
-    <section aria-label="Terminal deck" className="flex h-full min-h-0 flex-col bg-[#040B16]">
-      <div role="tablist" className="flex shrink-0 overflow-x-auto border-b border-[#38BDF8]/40">
+    <section aria-label="Terminal deck" className="flex h-full min-h-0 flex-col bg-lens">
+      <div role="tablist" className="flex shrink-0 overflow-x-auto border-b border-ice/40">
         {drones.map((d) => (
-          <div key={d.id} className={`flex shrink-0 items-center ${d.id === selected ? "bg-[#38BDF8]/20" : ""}`}>
+          <div key={d.id} className={`flex shrink-0 items-center ${d.id === selected ? "bg-ice/20" : ""}`}>
             <button
               type="button"
               role="tab"
               aria-selected={d.id === selected}
-              onClick={() => control.select(d.id)}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-[#F0F9FF]"
+              onClick={() => openTerminalDeck(d.id)}
+              className="flex items-center gap-2 px-3 py-2 text-sm text-optic"
             >
               <span className={`size-2 rounded-full ${LED[d.status]}`} aria-hidden />
               {d.name}
             </button>
             {d.status === "offline" ? (
-              <button type="button" aria-label={`Close ${d.name}`} className="p-2 text-[#7DD3FC]" onClick={() => control.remove(d.id)}>
+              <button type="button" aria-label={`Close ${d.name}`} className="p-2 text-ice-soft" onClick={() => sendDrone({ type: "drone.remove", id: d.id })}>
                 <X size={14} />
               </button>
             ) : (
               <button
                 type="button"
                 aria-label={`Stop ${d.name}`}
-                className="p-2 text-[#7DD3FC] disabled:opacity-40"
+                className="p-2 text-ice-soft disabled:opacity-40"
                 disabled={d.status === "stopping"}
-                onClick={() => control.stop(d.id)}
+                onClick={() => sendDrone({ type: "drone.stop", id: d.id })}
               >
                 <Square size={12} />
               </button>
@@ -112,9 +112,9 @@ export function TerminalDeck({ control }: { control: Drones }) {
       </div>
       <div className="relative min-h-0 flex-1">
         {drones.map((d) => (
-          <DroneTerminal key={d.id} id={d.id} link={link} visible={d.id === selected} />
+          <DroneTerminal key={d.id} id={d.id} connected={connected} visible={d.id === selected} />
         ))}
-        {drones.length === 0 && <p className="p-4 text-sm text-[#F0F9FF]/70">No drones deployed.</p>}
+        {drones.length === 0 && <p className="p-4 text-sm text-optic/70">No drones deployed.</p>}
       </div>
     </section>
   );

@@ -1,0 +1,63 @@
+import { useEffect, useState } from "react";
+import { standDown } from "../drones";
+import { onServerMessage, submitCommand } from "../lib/link";
+import { hudLine } from "../lib/speech";
+import { reticle, setCommand, setHud } from "../lib/store";
+import { speak, stopSpeaking } from "./speech";
+import { useVoice } from "./useVoice";
+
+function useSaved(key: string, fallback: boolean) {
+  const [value, setValue] = useState(() => {
+    const saved = localStorage.getItem(key);
+    return saved === null ? fallback : saved === "on";
+  });
+  const save = (next: boolean) => {
+    setValue(next);
+    localStorage.setItem(key, next ? "on" : "off");
+  };
+  return [value, save] as const;
+}
+
+/** Joins the voice hook to the command bar, the drones, the reticle and E.D.I.T.H.'s replies. */
+export function useVoiceLink() {
+  // Off at first: recognition makes mistakes, and a command can change files.
+  const [autoSend, setAutoSend] = useSaved("edith.voice.autoSend", false);
+  const [spoken, setSpoken] = useSaved("edith.voice.spoken", true);
+  const voice = useVoice({
+    onCommand: (text) => {
+      setCommand(text);
+      // Stays in the bar when it cannot be sent yet.
+      if (autoSend) submitCommand(text);
+    },
+    onStandDown: standDown,
+  });
+  const { state, meter } = voice;
+
+  useEffect(() => setHud({ listening: state === "armed" || state === "talking" }), [state]);
+
+  useEffect(() => {
+    if (!meter) return;
+    let frame = 0;
+    const tick = () => {
+      reticle.level = meter.level();
+      frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => {
+      cancelAnimationFrame(frame);
+      reticle.level = 0;
+    };
+  }, [meter]);
+
+  useEffect(() => {
+    if (!spoken) return stopSpeaking();
+    return onServerMessage((m) => {
+      // With two HUD windows open, only the one in view speaks.
+      if (m.type !== "brain.result" || document.hidden) return;
+      const { hud, text } = m as { hud?: string | null; text?: string };
+      void speak(hudLine(hud ?? text ?? ""));
+    });
+  }, [spoken]);
+
+  return { voice, autoSend, setAutoSend, spoken, setSpoken };
+}

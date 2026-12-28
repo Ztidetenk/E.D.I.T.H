@@ -6,6 +6,7 @@
   "exports": {
     "./protocol": "./protocol.ts",
     "./gate": "./gate.ts",
-    "./drones": "./drones.ts"
+    "./drones": "./drones.ts",
+    "./telemetry": "./telemetry.ts"
   }
 }
