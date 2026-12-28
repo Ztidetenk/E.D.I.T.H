@@ -48,7 +48,7 @@ summary {
 /* Translucent glass with two chamfered corners. The 1px outline is a polygon
    ring, because a CSS border disappears where clip-path cuts the corner. */
 .glass {
-  --edge: rgb(56 189 248 / 0.38);
+  --edge: rgb(56 189 248 / 0.25);
   position: relative;
   background: rgb(4 11 22 / var(--glass-alpha));
   backdrop-filter: blur(10px);
@@ -82,6 +82,35 @@ summary {
 }
 .glass-hover:hover:not(:disabled) {
   --edge: var(--color-ice);
+}
+
+.scanlines {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  background: repeating-linear-gradient(rgb(125 211 252 / 0.028) 0 1px, transparent 1px 3px);
+}
+
+/* Drawn on after boot, then they close in a little while a command runs. */
+.corner {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: var(--color-ice);
+  stroke-width: 1;
+  pointer-events: none;
+  transition: translate 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), stroke 0.2s;
+}
+.corner path {
+  stroke-dasharray: 1;
+  animation: draw 0.7s 0.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
 }
 
 .led {
@@ -198,6 +227,7 @@ summary {
 
 @media (prefers-reduced-motion: reduce) {
   .led-live,
+  .corner path,
   .iris-spin,
   .iris-spin-back,
   .iris-lock,
