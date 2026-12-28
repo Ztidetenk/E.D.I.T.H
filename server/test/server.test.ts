@@ -79,7 +79,7 @@ test("streams a prompt back over the WebSocket", async () => {
   expect(result).toMatchObject({ requestId: "r1", hud: "Scan complete.", text: "You said scan this" });
   const types = hud.received.map((m) => m.type).filter((type) => type.startsWith("brain."));
   expect(types).toEqual([
-    "brain.start", "brain.session", "brain.tool", "brain.toolResult",
+    "brain.start", "brain.route", "brain.session", "brain.tool", "brain.toolResult",
     "brain.delta", "brain.delta", "brain.delta", "brain.result",
   ]);
   expect(hud.received.find(is("brain.tool"))).toMatchObject({ name: "Read", target: "a.txt" });
@@ -116,6 +116,21 @@ test("resumes a session and continues the latest one", async () => {
   hud.send({ type: "brain.prompt", requestId: "r2", text: "hi", continueLatest: true });
   await hud.until(is("brain.result"));
   expect(spawned().args.at(-1)).toBe("--continue");
+});
+
+test("passes the model picked on the HUD to claude", async () => {
+  process.env.CLAUDE_CODE_EFFORT_LEVEL = "max";
+  const hud = await start();
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "fix the bug", tier: "FAST" });
+  await hud.until(is("brain.result"));
+  delete process.env.CLAUDE_CODE_EFFORT_LEVEL;
+  const { args, env } = spawned();
+  expect(args[args.indexOf("--model") + 1]).toBe("claude-haiku-5-5");
+  expect(args[args.indexOf("--effort") + 1]).toBe("low");
+  expect(env.CLAUDE_CODE_EFFORT_LEVEL).toBe("low");
+
+  hud.send({ type: "brain.prompt", requestId: "r2", text: "hi", tier: "toString" });
+  expect((await hud.until(is("error"))).message).toContain("tier must be");
 });
 
 test("rejects a session id that is really an option", async () => {

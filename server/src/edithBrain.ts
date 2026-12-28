@@ -1,9 +1,11 @@
 import type { ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 import type { BrainErrorCode, BrainEvent, BrainPrompt } from "@edith/shared/protocol";
+import { type Tier, TIERS } from "@edith/shared/routing";
 import { childEnv } from "./childEnv.ts";
 import { spawnClaude, stopClaude } from "./claudeCli.ts";
 import type { LinkMonitor } from "./linkMonitor.ts";
+import { classify, route } from "./modelRouter.ts";
 import { StreamReader } from "./streamReader.ts";
 import { FRAME_DIR, saveFrame } from "./visionFrames.ts";
 
@@ -38,6 +40,13 @@ export function systemPrompt(operatorName: string): string {
   ].join("\n");
 }
 
+interface Route {
+  tier: Tier;
+  reason: string;
+  /** What Claude gets to read. */
+  text: string;
+}
+
 export interface PromptRejection {
   code: BrainErrorCode;
   message: string;
@@ -58,7 +67,12 @@ export class EdithBrain {
   #limits: SilenceLimits;
   #extensions: LaunchExtension[] = [];
   #run: Run | null = null;
-  #starting: string | null = null;
+  #starting: { requestId: string; abort: AbortController } | null = null;
+  #lastTier: Tier | null = null;
+  /** The latest session that did more than answer a quick question. */
+  #workSession: string | null = null;
+  /** A quick question asked in a session of its own since then. */
+  #quickSession: string | null = null;
 
   constructor(
     link: LinkMonitor,
@@ -75,7 +89,7 @@ export class EdithBrain {
   }
 
   get activeRequestId(): string | null {
-    return this.#run?.requestId ?? this.#starting;
+    return this.#run?.requestId ?? this.#starting?.requestId ?? null;
   }
 
   extendLaunch(extension: LaunchExtension): void {
@@ -90,27 +104,35 @@ export class EdithBrain {
       return { code: "bad_request", message: "That is not a session id." };
     }
     if (this.activeRequestId) return { code: "busy", message: "Another command is still running." };
-    this.#starting = request.requestId;
+    const starting = { requestId: request.requestId, abort: new AbortController() };
+    const cancelled: PromptRejection = { code: "cancelled", message: "Command cancelled." };
+    this.#starting = starting;
     try {
       // The operator may have just logged in, so look again before refusing.
       const status = this.#link.status.state === "ready" ? this.#link.status : await this.#link.refresh();
-      if (this.#starting !== request.requestId) return { code: "cancelled", message: "Command cancelled." };
+      if (this.#starting !== starting) return cancelled;
       if (status.state !== "ready" || !this.#link.claude) {
         return { code: "not_ready", message: status.detail ?? "Claude Code is not ready." };
       }
+      const chosen = await this.#route(request, starting.abort.signal);
+      if (this.#starting !== starting) return cancelled;
+      if (!chosen.text) return { code: "bad_request", message: "Say what to do after the model's name." };
       try {
-        this.#launch(request, status.cliVersion ?? "");
+        this.#launch(request, chosen, status.cliVersion ?? "");
       } catch (error) {
         return { code: "not_ready", message: error instanceof Error ? error.message : String(error) };
       }
       return null;
     } finally {
-      if (this.#starting === request.requestId) this.#starting = null;
+      if (this.#starting === starting) this.#starting = null;
     }
   }
 
   cancel(requestId: string): void {
-    if (this.#starting === requestId) this.#starting = null;
+    if (this.#starting?.requestId === requestId) {
+      this.#starting.abort.abort();
+      this.#starting = null;
+    }
     if (this.#run?.requestId !== requestId) return;
     this.#run.cancelled = true;
     stopClaude(this.#run.child);
@@ -120,13 +142,59 @@ export class EdithBrain {
     if (this.activeRequestId) this.cancel(this.activeRequestId);
   }
 
-  #launch(request: BrainPrompt, cliVersion: string): void {
+  async #route(request: BrainPrompt, signal: AbortSignal): Promise<Route> {
+    const continuing = Boolean(request.sessionId || request.continueLatest);
+    const { tier, reason, text } = route({
+      text: request.text,
+      pick: request.tier,
+      hasFrame: request.frame !== undefined,
+      continues: continuing ? this.#lastTier : null,
+    });
+    if (tier) return { tier, reason, text };
+    if (!request.classify) return { tier: "SEARCH", reason, text };
+    const started = Date.now();
+    const answer = await classify(this.#link.claude!, text, {
+      cwd: this.#cwd,
+      printArgs: this.#link.printArgs,
+      signal,
+    });
+    const seconds = ((Date.now() - started) / 1000).toFixed(1);
+    return answer
+      ? { tier: answer, reason: `Haiku decided in ${seconds} s`, text }
+      : { tier: "SEARCH", reason: `Haiku gave no answer in ${seconds} s`, text };
+  }
+
+  /**
+   * Continuing means resuming the same session with whichever model was chosen. The exception is heavy
+   * work right after a separate quick question: it goes back to the session with the coding context.
+   */
+  #sessionFor(request: BrainPrompt, tier: Tier): string | undefined {
+    const asked = request.sessionId ?? (request.continueLatest ? this.#quickSession : null);
+    if (tier === "HEAVY" && this.#workSession && asked && asked === this.#quickSession) return this.#workSession;
+    return request.sessionId;
+  }
+
+  #rememberSession(sessionId: string, tier: Tier): void {
+    if (tier === "FAST" && sessionId !== this.#workSession) {
+      this.#quickSession = sessionId;
+    } else {
+      this.#workSession = sessionId;
+      this.#quickSession = null;
+    }
+  }
+
+  #launch(request: BrainPrompt, chosen: Route, cliVersion: string): void {
+    const { model, effort } = TIERS[chosen.tier];
     const args = [
       "-p",
       "--output-format",
       "stream-json",
       "--verbose",
       "--include-partial-messages",
+      "--model",
+      model,
+      "--effort",
+      effort,
       // Edits run without asking. Anything else that needs approval is still denied.
       "--permission-mode",
       "acceptEdits",
@@ -134,16 +202,18 @@ export class EdithBrain {
       systemPrompt(this.#operatorName),
       ...this.#link.printArgs,
     ];
-    let prompt = request.text;
+    let prompt = chosen.text;
     if (request.frame) {
       const file = saveFrame(request.frame);
       prompt = `Inspect the image at "${file}" using your Read tool, then answer:\n${prompt}`;
       // Without this, reading outside the working folder is denied.
       args.push("--add-dir", FRAME_DIR);
     }
-    if (request.sessionId) args.push("--resume", request.sessionId);
+    const sessionId = this.#sessionFor(request, chosen.tier);
+    if (sessionId) args.push("--resume", sessionId);
     else if (request.continueLatest) args.push("--continue");
-    let extraEnv: Record<string, string> = {};
+    // Set in the operator's shell, this variable would win over --effort.
+    let extraEnv: Record<string, string> = { CLAUDE_CODE_EFFORT_LEVEL: effort };
     const extras = this.#extensions.map((extension) => extension({ cliVersion }));
     for (const extra of extras) {
       args.push(...(extra.args ?? []));
@@ -154,7 +224,9 @@ export class EdithBrain {
     const child = spawnClaude(this.#link.claude!, args, { cwd: this.#cwd, env: childEnv(extraEnv) });
     const run: Run = { requestId, child, cancelled: false };
     this.#run = run;
+    this.#lastTier = chosen.tier;
     this.#emit({ type: "brain.start", requestId, prompt: request.text });
+    this.#emit({ type: "brain.route", requestId, tier: chosen.tier, model, effort, reason: chosen.reason });
 
     const reader = new StreamReader(requestId);
     let refused = false;
@@ -191,7 +263,10 @@ export class EdithBrain {
           return;
         }
       }
-      for (const event of reader.read(line)) this.#emit(event);
+      for (const event of reader.read(line)) {
+        if (event.type === "brain.session") this.#rememberSession(event.sessionId, chosen.tier);
+        this.#emit(event);
+      }
       expectOutput();
       if (reader.foreignCredential) {
         refused = true;

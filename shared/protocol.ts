@@ -4,6 +4,8 @@
  * "drone", "telemetry") keep their types in their own files here.
  */
 
+import type { Tier } from "./routing.ts";
+
 export type LinkState =
   /** Signed in with a claude.ai account. Prompts will run. */
   | "ready"
@@ -51,6 +53,10 @@ export interface BrainPrompt {
   sessionId?: string;
   /** Continue the most recent session in the working folder. */
   continueLatest?: boolean;
+  /** The model picked on the HUD. Without it the server chooses one. */
+  tier?: Tier;
+  /** Let Haiku decide when the wording does not make the choice clear. */
+  classify?: boolean;
   /** A camera or screen frame to look at together with the text. */
   frame?: VisionFrame;
 }
@@ -88,6 +94,15 @@ export interface BrainStart {
   type: "brain.start";
   requestId: string;
   prompt: string;
+}
+/** Which model answers, and why. Comes right after brain.start. */
+export interface BrainRoute {
+  type: "brain.route";
+  requestId: string;
+  tier: Tier;
+  model: string;
+  effort: string;
+  reason: string;
 }
 export interface BrainSession {
   type: "brain.session";
@@ -156,6 +171,7 @@ export interface FilesChanged {
 }
 export type BrainEvent =
   | BrainStart
+  | BrainRoute
   | BrainSession
   | BrainDelta
   | BrainTool
