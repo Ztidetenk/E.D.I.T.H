@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Globe2, MonitorUp, ScanFace } from "lucide-react";
-import { pillOf, setHud, setOpacity, useHud, type Mode, type Pill } from "../lib/store";
+import { glassOpacity, pillOf, setHud, setOpacity, useHud, type Mode, type Pill } from "../lib/store";
 
 const PILL_COLOR: Record<Pill, string> = {
   CONNECTING: "text-ice-soft/70",
@@ -9,6 +9,8 @@ const PILL_COLOR: Record<Pill, string> = {
   LISTENING: "text-optic",
   ANALYZING: "text-ice-soft",
   EXECUTING: "text-optic",
+  SPEAKING: "text-optic",
+  ERROR: "text-crimson",
 };
 
 const MODES: { id: Mode; label: string; icon: typeof Globe2; ready: boolean }[] = [
@@ -46,15 +48,15 @@ function Clock() {
 export function TopBar() {
   const pill = useHud(pillOf);
   const mode = useHud((s) => s.mode);
-  const opacity = useHud((s) => s.opacity);
+  const opacity = useHud(glassOpacity);
   const t = useHud((s) => s.telemetry);
-  const live = pill === "LISTENING" || pill === "ANALYZING" || pill === "EXECUTING";
+  const live = pill === "LISTENING" || pill === "ANALYZING" || pill === "EXECUTING" || pill === "SPEAKING";
 
   return (
     <header className="glass grid shrink-0 grid-cols-[1fr_auto_1fr] max-sm:grid-cols-2 items-center gap-4 px-5 py-2">
       <div className="flex min-w-0 items-center gap-4">
         <h1 className="text-2xl leading-none font-bold tracking-wider">E.D.I.T.H.</h1>
-        <div className={`flex items-center gap-2 font-data text-xs font-semibold ${PILL_COLOR[pill]}`} role="status">
+        <div className={`flex items-center gap-2 font-data text-xs font-medium ${PILL_COLOR[pill]}`} role="status">
           <span className={`led ${live ? "led-live" : ""}`} />
           {pill}
         </div>
@@ -93,7 +95,7 @@ export function TopBar() {
           GLASS
           <input
             type="range"
-            min={0.2}
+            min={0}
             max={1}
             step={0.01}
             value={opacity}
