@@ -57,6 +57,18 @@ describe("on-device only", () => {
     }
   });
 
+  it("never asks plain Chromium or Electron, where the question can crash the page", async () => {
+    FakeRecognition.available.mockClear();
+    const brands = (...names: string[]) => ({ userAgentData: { brands: names.map((brand) => ({ brand })) } });
+    for (const navigator of [brands("Chromium"), brands("Chromium", "Brave"), { userAgent: "Chrome/150.0 Electron/42.0" }]) {
+      expect((await checkSupport("en-US", { ...scope, navigator })).state).toBe("unsupported");
+    }
+    expect(FakeRecognition.available).not.toHaveBeenCalled();
+    for (const navigator of [brands("Chromium", "Google Chrome"), brands("Microsoft Edge"), { userAgent: "Firefox/160.0" }]) {
+      expect((await checkSupport("en-US", { ...scope, navigator })).state).toBe("ready");
+    }
+  });
+
   it("asks for a download when the language pack is missing", async () => {
     FakeRecognition.available.mockResolvedValueOnce("downloadable");
     expect((await checkSupport("en-US", scope)).state).toBe("download");
