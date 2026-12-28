@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import DecryptedText from "@/components/reactbits/DecryptedText";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ScrollText, SquareTerminal, X } from "lucide-react";
@@ -18,7 +19,9 @@ function Shell({ title, children }: { title: string; children: ReactNode }) {
         onKeyDown={(e) => e.key === "Escape" && title === "Intel log" && close()}
       >
         <header className="mb-2 flex shrink-0 items-center justify-between">
-          <h2 className="text-lg font-bold text-ice-soft">{title}</h2>
+          <h2 className="text-lg font-bold text-ice-soft">
+            <DecryptedText text={title} animateOn="view" speed={35} maxIterations={8} />
+          </h2>
           <button onClick={close} aria-label={`Close ${title}`} title="Close" className="p-1 text-ice-soft hover:text-optic">
             <X size={18} strokeWidth={1.5} />
           </button>
@@ -124,7 +127,7 @@ export function Launchers() {
     <button
       aria-expanded={drawer === id}
       onClick={() => setHud({ drawer: drawer === id ? null : id })}
-      className="glass glass-hover flex items-center gap-2 px-5 py-2 text-[15px] font-semibold text-ice-soft hover:text-optic"
+      className="glass glass-hover flex items-center transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0 gap-2 px-5 py-2 text-[15px] font-semibold text-ice-soft hover:text-optic"
     >
       <Icon size={16} strokeWidth={1.5} />
       {label}

@@ -76,6 +76,53 @@ function brackets(size: number, arm: number) {
   return segments(p);
 }
 
+/** A comet: a bright head with a tail that fades out behind it along the orbit. */
+function comet(radius: number, tail: number) {
+  const p: number[] = [];
+  const fade: number[] = [];
+  const steps = 48;
+  for (let i = 0; i < steps; i++)
+    for (const k of [i, i + 1]) {
+      const a = THREE.MathUtils.degToRad((k / steps) * tail);
+      p.push(Math.cos(a) * radius, Math.sin(a) * radius, 0);
+      const c = (k / steps) ** 2;
+      fade.push(c, c, c);
+    }
+  const g = segments(p);
+  g.setAttribute("color", new THREE.Float32BufferAttribute(fade, 3));
+  return g;
+}
+
+/** A signal hopping between two random places on the globe. */
+const HOP_STEPS = 40;
+function hop() {
+  const place = () =>
+    new THREE.Vector3(...onSphere(Math.random() * 360, THREE.MathUtils.randFloat(-55, 65))).normalize();
+  const from = place();
+  let to = place();
+  while (from.angleTo(to) < 0.5 || from.angleTo(to) > 2) to = place();
+  const angle = from.angleTo(to);
+  const at = (t: number) =>
+    from
+      .clone()
+      .multiplyScalar(Math.sin((1 - t) * angle))
+      .add(to.clone().multiplyScalar(Math.sin(t * angle)))
+      .divideScalar(Math.sin(angle))
+      .multiplyScalar(1.01 + Math.sin(t * Math.PI) * angle * 0.16);
+  const p: number[] = [];
+  for (let i = 0; i < HOP_STEPS; i++) p.push(...at(i / HOP_STEPS), ...at((i + 1) / HOP_STEPS));
+  return p;
+}
+
+function dust(count: number) {
+  const p: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const v = new THREE.Vector3().randomDirection().multiplyScalar(THREE.MathUtils.randFloat(1.25, 3.4));
+    p.push(v.x, v.y, v.z);
+  }
+  return segments(p);
+}
+
 function start(host: HTMLElement): () => void {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -114,7 +161,54 @@ function start(host: HTMLElement): () => void {
   const lock = line(brackets(1.32, 0.16), 0.9);
   const orbit = line(arcs(1.12, [[0, 360]]), 0.35);
   orbit.rotation.set(1.25, 0.35, 0);
-  scene.add(tilt, bezel, inner, outer, lock, orbit);
+
+  const headDot = new THREE.PointsMaterial({ size: 0.045, transparent: true, depthWrite: false, color: OPTIC });
+  const comets = [
+    { radius: 1.12, tail: 100, turn: [1.25, 0.35], pace: 1.1 },
+    { radius: 1.18, tail: 80, turn: [1.75, -0.7], pace: -0.8 },
+    { radius: 1.4, tail: 60, turn: [1.45, 0.95], pace: 0.55 },
+  ].map(({ radius, tail, turn, pace }) => {
+    const trail = line(comet(radius, tail), 1);
+    const end = THREE.MathUtils.degToRad(tail);
+    const head = new THREE.Points(segments([Math.cos(end) * radius, Math.sin(end) * radius, 0]), headDot);
+    trail.add(head);
+    trail.material.vertexColors = true;
+    trail.material.blending = THREE.AdditiveBlending;
+    const plane = new THREE.Group();
+    plane.rotation.set(turn[0], turn[1], 0);
+    plane.add(trail);
+    // The tail trails behind the head whichever way it flies.
+    if (pace < 0) trail.scale.y = -1;
+    scene.add(plane);
+    return { trail, pace };
+  });
+
+  const beam = line(arcs(1, [[0, 360]]), 0.8);
+  beam.rotation.x = Math.PI / 2;
+  tilt.add(beam);
+  const waves = [0, 1].map(() => ({ ring: line(arcs(1.05, [[0, 360]]), 0), age: 9 }));
+  const hops = Array.from({ length: 10 }, () => {
+    const geo = segments(new Array(HOP_STEPS * 6).fill(0));
+    const trace = line(geo, 0.95);
+    trace.frustumCulled = false; // its points move, so the cached bounds would be wrong
+    trace.visible = false;
+    globe.add(trace);
+    return { trace, geo, age: 9 };
+  });
+  const motes = new THREE.PointsMaterial({ size: 0.018, transparent: true, opacity: 0.55, depthWrite: false });
+  motes.color = tint;
+  const cloud = new THREE.Points(dust(700), motes);
+  const world = new THREE.Group();
+  world.add(tilt, bezel, inner, outer, lock, orbit, ...waves.map((w) => w.ring), ...scene.children.slice());
+  scene.add(world, cloud);
+
+  const aim = { x: 0, y: 0 };
+  const onPointer = (e: PointerEvent) => {
+    aim.x = e.clientX / innerWidth - 0.5;
+    aim.y = e.clientY / innerHeight - 0.5;
+  };
+  addEventListener("pointermove", onPointer, { passive: true });
+  const baseOf = (l: THREE.LineSegments) => materials.find((m) => m.mat === l.material)!;
 
   const resize = () => {
     const { clientWidth: w, clientHeight: h } = host;
@@ -134,6 +228,16 @@ function start(host: HTMLElement): () => void {
   let level = 0;
   let speed = 0.1;
   let grip = 1;
+  let arrive = still.matches ? 1 : 0;
+  let clock = 0;
+  let nextHop = 0;
+  let wasBusy = false;
+  let wasLocked = false;
+  let wasBooted = false;
+  const shock = () => {
+    const free = waves.reduce((a, b) => (a.age > b.age ? a : b));
+    free.age = 0;
+  };
   globe.rotation.y = -0.3;
 
   renderer.setAnimationLoop((now) => {
@@ -158,6 +262,58 @@ function start(host: HTMLElement): () => void {
     bezel.rotation.z += speed * 0.25 * dt;
     orbit.rotation.z += speed * 0.5 * dt;
 
+    clock += dt;
+    if (!still.matches) {
+      // Arrival: the globe spins up from a point as the panels deploy.
+      if (hud.booted) arrive += (1 - arrive) * (1 - Math.exp(-dt * 3.2));
+      world.scale.setScalar(Math.max(0.001, arrive));
+      globe.rotation.y += (1 - arrive) * 6 * dt;
+      if (hud.booted !== wasBooted || busy !== wasBusy || !!hud.gate !== wasLocked) shock();
+      wasBooted = hud.booted;
+      wasBusy = busy;
+      wasLocked = !!hud.gate;
+
+      world.rotation.y += (aim.x * 0.35 - world.rotation.y) * (1 - Math.exp(-dt * 4));
+      world.rotation.x += (aim.y * 0.25 - world.rotation.x) * (1 - Math.exp(-dt * 4));
+      cloud.rotation.y += (0.02 + speed * 0.08) * dt;
+
+      const rush = hud.gate ? 0 : dormant ? 0.35 : busy ? 2.6 : 1;
+      for (const { trail, pace } of comets) trail.rotation.z += pace * rush * dt;
+
+      const lat = Math.sin(clock * (busy ? 2 : 0.7));
+      beam.position.y = lat;
+      beam.scale.setScalar(Math.max(0.001, Math.sqrt(1 - lat * lat) * 1.008));
+
+      if (!hud.gate && !dormant && clock > nextHop) {
+        nextHop = clock + (busy ? 0.16 : 1.1) * (0.6 + Math.random() * 0.8);
+        const idle = hops.find((h) => h.age > 1.6);
+        if (idle) {
+          idle.age = 0;
+          const position = idle.geo.getAttribute("position") as THREE.BufferAttribute;
+          position.set(hop());
+          position.needsUpdate = true;
+        }
+      }
+    }
+    for (const h of hops) {
+      h.age += dt;
+      h.trace.visible = h.age < 1.6;
+      // The front runs ahead, then the back catches up.
+      const front = Math.min(1, h.age / 0.7);
+      const back = Math.min(1, Math.max(0, (h.age - 0.6) / 0.9));
+      const first = Math.floor(back * HOP_STEPS);
+      h.geo.setDrawRange(first * 2, Math.max(0, Math.ceil(front * HOP_STEPS) - first) * 2);
+    }
+    for (const w of waves) {
+      w.age += dt;
+      const t = Math.min(1, w.age / 1.1);
+      w.ring.scale.setScalar(1 + (1 - (1 - t) ** 3) * 0.75);
+      baseOf(w.ring).base = still.matches ? 0 : (1 - t) ** 2;
+    }
+    beam.visible = !still.matches && !dormant;
+    for (const { trail } of comets) trail.visible = !still.matches;
+    motes.opacity = dormant ? 0.25 : 0.55;
+
     grip += ((busy || hud.gate ? 0.9 : 1) - grip) * ease;
     lock.scale.setScalar(grip);
     const swell = still.matches ? 0 : level * 0.12 + reticle.pulse * 0.035;
@@ -174,8 +330,9 @@ function start(host: HTMLElement): () => void {
   return () => {
     renderer.setAnimationLoop(null);
     watcher.disconnect();
+    removeEventListener("pointermove", onPointer);
     scene.traverse((o) => {
-      if (o instanceof THREE.LineSegments || o instanceof THREE.Mesh) {
+      if (o instanceof THREE.LineSegments || o instanceof THREE.Mesh || o instanceof THREE.Points) {
         o.geometry.dispose();
         (o.material as THREE.Material).dispose();
       }
