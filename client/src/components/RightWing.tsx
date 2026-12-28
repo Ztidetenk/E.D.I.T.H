@@ -42,7 +42,7 @@ function IntelFeed() {
       }}
     >
       {feed.length === 0 ? (
-        <Pending>Tool calls appear here while Claude Code works.</Pending>
+        <Pending>Tool calls and file changes appear here while Claude Code works.</Pending>
       ) : (
         <ul>
           {feed.map((f) => (

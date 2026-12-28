@@ -13,6 +13,9 @@ import {
 
 export type ServerMessage = CoreServerMessage | TelemetryMessage;
 
+const FILES_SHOWN = 4;
+const FILE_EVENT = { added: "File added", changed: "File changed", removed: "File removed" };
+
 type Handler = (msg: { type: string } & Record<string, unknown>) => void;
 
 let socket: WebSocket | null = null;
@@ -95,6 +98,14 @@ export function apply(msg: ServerMessage) {
       if (!cancelled) pushFeed("error", "Command failed", msg.message);
       // "busy" rejects a second command while the first one carries on.
       if (msg.code !== "busy") endRun();
+      break;
+    }
+    case "files.changed": {
+      // A branch switch can touch hundreds of files, which must not bury the tool calls.
+      const shown = msg.changes.slice(0, FILES_SHOWN);
+      for (const { kind, path } of shown) pushFeed("file", FILE_EVENT[kind], path);
+      const rest = msg.changes.length - shown.length + msg.omitted;
+      if (rest > 0) pushFeed("file", `${rest} more file ${rest === 1 ? "change" : "changes"}`);
       break;
     }
     case "error":
