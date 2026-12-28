@@ -11,13 +11,21 @@ test("a moving target keeps its identity", () => {
   expect(moved!.box.x).toBe(10);
 });
 
-test("two people do not swap, and a different object is a new target", () => {
+test("two people do not swap", () => {
   const before = follow([], [person(0, 0.9), person(300, 0.8)], 0);
-  const after = follow(before, [person(305, 0.95), person(5, 0.7), { ...person(0), label: "dog" }], 50);
-  const idAt = (x: number, label = "person") => after.find((t) => t.label === label && Math.abs(t.box.x - x) < 20)!.id;
+  const after = follow(before, [person(305, 0.95), person(5, 0.7)], 50);
+  const idAt = (x: number) => after.find((t) => Math.abs(t.box.x - x) < 20)!.id;
   expect(idAt(0)).toBe(before[0]!.id);
   expect(idAt(300)).toBe(before[1]!.id);
-  expect(before.map((t) => t.id)).not.toContain(idAt(0, "dog"));
+});
+
+test("one thing with two names is one target, and keeps its identity when the name changes", () => {
+  const as = (label: string, score: number) => ({ ...person(0, score), label });
+  const [cat, ...rest] = follow([], [as("dog", 0.5), as("cat", 0.6)], 0);
+  expect(cat!.label).toBe("cat");
+  expect(rest).toEqual([]);
+  expect(follow([cat!], [as("dog", 0.7)], 50)).toMatchObject([{ id: cat!.id, label: "dog" }]);
+  expect(follow([], [person(0), as("face", 0.9)], 0)).toHaveLength(2);
 });
 
 test("a target survives a missed frame, then goes away", () => {
@@ -45,6 +53,7 @@ test("tags stay in the clear area and off each other", () => {
   expect(placeTag({ x: 400, y: 50, w: 100, h: 100 }, size, area, [])).toMatchObject({ x: 532 });
   expect(placeTag({ x: 900, y: 50, w: 190, h: 100 }, size, area, [])).toMatchObject({ x: 668 });
   expect(placeTag({ x: 0, y: 0, w: 1400, h: 400 }, size, area, [])).toMatchObject({ x: 886 });
+  expect(placeTag({ x: 1300, y: 50, w: 50, h: 100 }, size, area, [])).toMatchObject({ x: 900 });
   const first = placeTag({ x: 400, y: 50, w: 100, h: 100 }, size, area, [])!;
   const second = placeTag({ x: 400, y: 60, w: 100, h: 100 }, size, area, [first])!;
   expect(second.y).toBeGreaterThanOrEqual(first.y + first.h);

@@ -15,9 +15,7 @@ if (args[0] === "--version") {
   print({ loggedIn, authMethod: loggedIn ? "claude.ai" : "none", apiProvider: "firstParty" });
   process.exitCode = loggedIn ? 0 : 1;
 } else {
-  const input = readFileSync(0, "utf8");
-  const content = args.includes("--input-format") ? JSON.parse(input).message.content : null;
-  const prompt = content ? content.map((block) => block.text ?? `[${block.source.media_type}]`).join(" ") : input;
+  const prompt = readFileSync(0, "utf8");
   if (process.env.FAKE_CLAUDE_LOG) {
     appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, prompt, env: process.env }) + "\n");
   }
@@ -25,7 +23,10 @@ if (args[0] === "--version") {
   const session_id = resume === -1 ? "11111111-1111-4111-8111-111111111111" : args[resume + 1];
   const apiKeySource = scenario === "api-key" ? "ANTHROPIC_API_KEY" : "none";
   print({ type: "system", subtype: "init", session_id, model: "claude-test", apiKeySource });
-  if (scenario === "hang" || scenario === "api-key") {
+  if (scenario === "tool-hang") {
+    print({ type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "sleep" } }] } });
+  }
+  if (scenario === "hang" || scenario === "tool-hang" || scenario === "api-key") {
     setInterval(() => {}, 1000);
   } else if (scenario === "rejected") {
     const text = "Not logged in · Please run /login";

@@ -26,7 +26,8 @@ export function drawTargets(g: CanvasRenderingContext2D, { targets, video, view,
   const taken: Box[] = [];
   g.shadowColor = "rgb(4 11 22 / 0.9)";
   g.shadowBlur = 4;
-  for (const target of targets) {
+  // Oldest first, so that tags which make room for each other do not trade places.
+  for (const target of [...targets].sort((a, b) => a.id - b.id)) {
     const box = toView(target.box);
     const tagged = isTaggedFace(target, targets);
     drawBrackets(g, box, tagged ? 1 : 2);

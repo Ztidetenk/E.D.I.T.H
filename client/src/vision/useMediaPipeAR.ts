@@ -95,8 +95,8 @@ function paint(canvas: HTMLCanvasElement, video: HTMLVideoElement, targets: Targ
   }
   const g = canvas.getContext("2d")!;
   g.setTransform(ratio, 0, 0, ratio, 0, 0);
-  // The center stage is the part of the window between the HUD's wings.
+  // The center stage is the part of the window between the HUD's wings, above the scan button.
   const stage = document.querySelector("main")?.getBoundingClientRect();
-  const clear = stage ? { x: stage.x + 8, y: stage.y + 8, w: stage.width - 16, h: stage.height - 150 } : { x: 0, y: 0, ...view };
+  const clear = stage ? { x: stage.x + 8, y: stage.y + 8, w: stage.width - 16, h: stage.height - 210 } : { x: 0, y: 0, ...view };
   drawTargets(g, { targets, video: { w: video.videoWidth, h: video.videoHeight }, view, clear, now });
 }

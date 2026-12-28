@@ -35,6 +35,20 @@ Say "EDITH" and a command, or hold Alt+Space or the "Hold to talk" button. The c
 
 Windows can keep Alt+Space for its own window menu. If so, use the button.
 
+## AR Vision and Screen Intel
+
+AR Vision shows your camera behind the HUD and marks faces and objects. Screen Intel shows a screen or window you pick. The camera or sharing stops when you leave the mode.
+
+Tracking runs in the page. The first use downloads two MediaPipe models (5 MB) from Google and keeps them, so it works offline afterwards. The tags show measured values, except lines marked `SIM`, which are decorative.
+
+Pictures stay in the page. One frame, at most 1280 pixels wide, goes to Claude Code only when you:
+
+- press SCAN TARGET or SCAN SCREEN, or say "EDITH, scan this";
+- turn on "Attach vision frame", which counts for one command;
+- send a command that asks for it, such as "look at my screen and fix this", while the picture is live.
+
+`@mediapipe/tasks-vision` is pinned to 0.10.35. From 1.0.0 on it sends usage metrics to Google and has no switch for that. The runtime is served from the installed package, not from the CDN in the spec.
+
 ## Login rules
 
 - `--bare` is never passed, because bare mode ignores the subscription login. Anthropic says it will become the default for `claude -p`. If the installed CLI lists a `--no-bare` flag, the server uses it. That flag name is a guess, since no opt-out is documented yet. Otherwise a rejected login is reported as `bare_mode`.
@@ -52,6 +66,24 @@ It guards against accidents, not against a program that is trying to get around 
 - Commands you type yourself in a shell drone are not checked, and neither is a `claude` you start there.
 
 To gate something else on the server, use `gate.runCommand` or `gate.runProtocol` from `server/src/gate/module.ts`.
+
+## Where this differs from the spec
+
+The socket messages carry the same information as the spec's contract under different names, because every part of the app already uses these:
+
+| Spec | Here |
+| - | - |
+| `edith:prompt`, `edith:abort` | `brain.prompt`, `brain.cancel` |
+| `visionImageBase64` | `frame` with `mediaType` and `data` |
+| `continueSession` | `sessionId`, or `continueLatest` when the HUD has none yet |
+| `system:status`, `system:auth_error` | `hello` and `status` |
+| `edith:state` | The HUD works it out from the `brain.*` events |
+| `edith:text_delta`, `edith:tool_use` | `brain.delta`, `brain.tool` |
+| `edith:complete` | `brain.result` or `brain.error` |
+
+- More than `ANTHROPIC_API_KEY` is stripped from the environment, because other variables also outrank the login.
+- The 120 second silence limit applies while Claude is answering. While a tool runs or waits for your confirmation it is 20 minutes, because tools print nothing.
+- On Windows a run is stopped with `taskkill` straight away. Windows has no SIGINT for another process.
 
 ## Checks
 
