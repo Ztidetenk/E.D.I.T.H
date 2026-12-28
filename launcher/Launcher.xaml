@@ -39,8 +39,7 @@
       <Setter Property="Background" Value="#F0F9FF"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Grid RenderTransformOrigin="0.5,0.5">
-          <Grid.RenderTransform><ScaleTransform x:Name="Scale"/></Grid.RenderTransform>
+        <Grid x:Name="Face" RenderTransformOrigin="0.5,0.5">
           <Border x:Name="Glow" CornerRadius="25" Background="#38BDF8" Opacity="0.3">
             <Border.Effect><BlurEffect Radius="26"/></Border.Effect>
           </Border>
@@ -58,8 +57,9 @@
             </Storyboard></BeginStoryboard></Trigger.ExitActions>
           </Trigger>
           <Trigger Property="IsPressed" Value="True">
-            <Setter TargetName="Scale" Property="ScaleX" Value="0.98"/>
-            <Setter TargetName="Scale" Property="ScaleY" Value="0.98"/>
+            <Setter TargetName="Face" Property="RenderTransform">
+              <Setter.Value><ScaleTransform ScaleX="0.98" ScaleY="0.98"/></Setter.Value>
+            </Setter>
           </Trigger>
           <Trigger Property="IsEnabled" Value="False">
             <Setter Property="Background" Value="#0C1B27"/>
