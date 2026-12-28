@@ -17,15 +17,10 @@ import {
 } from "./speech";
 import { Menu, Switch, type MenuOption } from "../components/ui";
 import { reticle, useHud } from "../lib/store";
+import { TALK_KEY } from "./talkKey";
 import { useSharedVoice, useTalkButton } from "./VoiceProvider";
 
-const STATE_TEXT: Record<ListenerState, string> = {
-  off: "MIC OFF",
-  standby: 'SAY "EDITH"',
-  armed: "GO AHEAD",
-  talking: "LISTENING",
-  muted: "PAUSED WHILE SPEAKING",
-};
+const STATE_TEXT: Record<ListenerState, string> = { off: "MIC OFF", talking: "LISTENING" };
 
 const BARS = 44;
 
@@ -166,7 +161,7 @@ export function VoicePanel() {
   const { voice, autoSend, setAutoSend, spoken, setSpoken } = useSharedVoice();
   const talk = useTalkButton();
   const speaking = useHud((s) => s.speaking);
-  const { support, state, interim, error, wake, installing, meter } = voice;
+  const { support, state, interim, error, installing, meter } = voice;
   const ready = support?.state === "ready";
   const on = state !== "off";
   return (
@@ -189,11 +184,11 @@ export function VoicePanel() {
           )}
         </div>
       ) : (
-        <button {...talk} className="talk mt-1 flex touch-none items-center justify-center gap-2.5 select-none" title="Alt+Space">
+        <button {...talk} className="talk mt-1 flex touch-none items-center justify-center gap-2.5 select-none">
           <Mic className="size-4" strokeWidth={1.75} />
           <span className="text-left">
-            <span className="block text-[0.8125rem] leading-tight font-medium">{wake ? "Stop voice" : "Start voice"}</span>
-            <span className="block font-data text-[0.625rem] leading-tight text-ice-soft/80">or hold to talk</span>
+            <span className="block text-[0.8125rem] leading-tight font-medium">{on ? "Listening" : "Hold to talk"}</span>
+            <span className="block font-data text-[0.625rem] leading-tight text-ice-soft/80">{on ? "release when done" : `or hold ${TALK_KEY}`}</span>
           </span>
         </button>
       )}
@@ -206,9 +201,6 @@ export function VoicePanel() {
         <VoiceSelect />
       </div>
       <div className="mt-2.5 border-t border-white/[0.06] pt-1.5">
-        <Switch on={wake} onChange={voice.setWake} disabled={!ready} title='Listens for "EDITH" on this computer'>
-          Wake word
-        </Switch>
         <Switch on={autoSend} onChange={setAutoSend} title="Sends spoken commands at once, without waiting for you to press send">
           Auto-send
         </Switch>

@@ -1,7 +1,10 @@
 import type { GateDecision, PendingConfirmation } from '@edith/shared/gate';
 
-/** Speech recognisers deliver the end of E.D.I.T.H.'s own sentence a moment after the audio stops. */
-export const ECHO_TAIL_MS = 1000;
+/**
+ * The microphone only opens once E.D.I.T.H. is silent, but the end of the sound can still hang in the
+ * room or in a wireless speaker. A shorter hold than this is too short to be an answer anyway.
+ */
+export const ECHO_TAIL_MS = 300;
 
 const CONFIRM = new Set(['yes execute', 'execute', 'yes confirm', 'confirm']);
 const ABORT = /\b(abort|cancel|stop|no|don't|do not)\b/;

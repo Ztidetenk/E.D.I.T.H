@@ -1,4 +1,4 @@
-/** E.D.I.T.H.'s own voice. All speech goes through speak(), so the listener knows when to ignore the microphone. */
+/** E.D.I.T.H.'s own voice. All speech goes through speak(), so it never talks into an open microphone. */
 
 import { NATURAL_VOICES, type NaturalVoiceId, type SpeechStatus } from "@edith/shared/speech";
 import { onServerMessage, sendMessage } from "../lib/link";
@@ -17,6 +17,16 @@ function setSpeaking(next: boolean): void {
   if (speaking === next) return;
   speaking = next;
   for (const l of listeners) l(next);
+}
+
+/** Pending while the operator talks. */
+let micOff: Promise<void> | null = null;
+let allowSpeech = () => {};
+
+/** Holds back anything E.D.I.T.H. wants to say while the operator talks. The latest line is spoken afterwards. */
+export function holdSpeech(on: boolean): void {
+  allowSpeech();
+  micOff = on ? new Promise((resolve) => (allowSpeech = resolve)) : null;
 }
 
 export function isSpeaking(): boolean {
@@ -116,13 +126,15 @@ export async function speak(text: string): Promise<boolean> {
   const asked = performance.now();
   const { name } = NATURAL_VOICES.find((v) => v.id === voice)!;
   const { signal } = (request = new AbortController());
-  setSpeaking(true);
   // Asking for all parts at once lets the next one be made while the first one plays.
   const parts = speechParts(text).map((part) =>
     // Once more, because the engine starts again after a crash.
     fetchAudio(part, voice, signal).catch((error) => (signal.aborted ? Promise.reject(error) : fetchAudio(part, voice, signal))),
   );
   for (const part of parts) part.catch(() => undefined);
+  await micOff;
+  if (mine !== run) return true;
+  setSpeaking(true);
   let played = false;
   try {
     for (const part of parts) {
@@ -194,7 +206,7 @@ function play(audio: Blob, onStart: () => void): Promise<void> {
         if (signal.aborted) return;
         if (!(error instanceof DOMException) || error.name !== "NotAllowedError") throw error;
         pushFeed("error", "Voice", "The browser blocks sound until you click or press a key in the HUD. E.D.I.T.H. speaks after that.");
-        // Nothing sounds yet, so the microphone can listen.
+        // Nothing sounds yet.
         setSpeaking(false);
         await nextGesture(signal);
         setSpeaking(true);
@@ -210,14 +222,16 @@ function play(audio: Blob, onStart: () => void): Promise<void> {
   });
 }
 
-function speakWithBrowser(text: string): Promise<boolean> {
+async function speakWithBrowser(text: string): Promise<boolean> {
   const voice = pickVoice(localVoices(), savedVoice());
   if (!voice) {
     pushFeed("error", "Voice", "No voice is available on this computer, so the reply is text only.");
-    return Promise.resolve(false);
+    return false;
   }
   stopSpeaking();
   const mine = ++run;
+  await micOff;
+  if (mine !== run) return true;
   setSpeaking(true);
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
@@ -229,7 +243,7 @@ function speakWithBrowser(text: string): Promise<boolean> {
       if (mine === run) setSpeaking(false);
       resolve(true);
     };
-    // Some browsers drop the end event. Without this the listener would stay deaf.
+    // Some browsers drop the end event. Without this it would look as if E.D.I.T.H. never stops.
     const watchdog = setInterval(() => {
       quiet = speechSynthesis.speaking || speechSynthesis.pending ? 0 : quiet + 1;
       if (quiet >= 4) finish();

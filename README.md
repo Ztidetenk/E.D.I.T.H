@@ -31,7 +31,7 @@ Claude drones ask the confirmation gate before risky commands. Shell drones do n
 
 ## Stark Protocols
 
-A protocol is a list of steps in `config/protocols.json`, started from the HUD or by saying "EDITH, initiate Repo Audit protocol". The file is created with four starters on the first start. It is yours to edit, git ignores it, and the HUD picks up changes at once.
+A protocol is a list of steps in `config/protocols.json`, started from the HUD or by saying "Initiate Repo Audit protocol". The file is created with four starters on the first start. It is yours to edit, git ignores it, and the HUD picks up changes at once.
 
 ```json
 {
@@ -68,9 +68,7 @@ Listening needs a browser that recognises speech on the device: desktop Chrome 1
 
 The Intel Wire shows a Voice entry for each spoken line, with the time to the first sound, or the reason when she could not speak. With several HUD windows open, the one you looked at last speaks, even while it is hidden.
 
-Say "EDITH" and a command, or hold Alt+Space, the voice button or the microphone in the command bar. A short tap on either button turns the wake word on or off. The command lands in the command bar for you to check, unless you turn on "Auto-send". "EDITH, stand down all drones" always works at once. The microphone is ignored while E.D.I.T.H. speaks.
-
-Windows can keep Alt+Space for its own window menu. If so, use the button.
+Hold Ctrl+Space, the voice button or the microphone in the command bar while you speak, and let go when you are done. There is no wake word: the microphone is off at all other times. The command lands in the command bar for you to check, unless you turn on "Auto-send". "Stand down all drones" always works at once. Holding the key also stops E.D.I.T.H. when she is speaking, and she stays quiet until you let go. The key works while the HUD window has the focus.
 
 ## Smooth motion
 
@@ -86,7 +84,7 @@ Tracking runs in the page. The first use downloads two MediaPipe models (5 MB) f
 
 Pictures stay in the page. One frame, at most 1280 pixels wide, goes to Claude Code only when you:
 
-- press SCAN TARGET or SCAN SCREEN, or say "EDITH, scan this";
+- press SCAN TARGET or SCAN SCREEN, or say "scan this";
 - turn on "Attach vision frame" (the eye in the command bar), which counts for one command;
 - send a command that asks for it, such as "look at my screen and fix this", while the picture is live.
 

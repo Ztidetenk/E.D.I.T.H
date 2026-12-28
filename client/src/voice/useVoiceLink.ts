@@ -6,12 +6,14 @@ import { hudLine } from "../lib/speech";
 import { runSpokenProtocol } from "../protocols";
 import { reticle, setCommand, setHud } from "../lib/store";
 import { isScan, scan } from "../vision";
+import { withoutName } from "./phrases";
 import { ReplyVoice } from "./replyVoice";
 import { isSpeaker } from "./speaker";
 import { onSpeakingChange, speak, stopSpeaking } from "./speech";
+import { TALK_KEY } from "./talkKey";
 import { useVoice } from "./useVoice";
 
-// The gate asks its question through E.D.I.T.H.'s voice, so the microphone is paused meanwhile.
+// The gate asks its question through E.D.I.T.H.'s voice, so holding the talk key stops it like any other speech.
 gateVoiceLink.speak = speak;
 
 function useSaved(key: string, fallback: boolean) {
@@ -33,8 +35,9 @@ export function useVoiceLink() {
   const [spoken, setSpoken] = useSaved("edith.voice.spoken", true);
   const voice = useVoice({
     onCommand: (text) => {
-      if (runSpokenProtocol(text)) return;
-      if (isScan(text)) {
+      const phrase = withoutName(text);
+      if (runSpokenProtocol(phrase)) return;
+      if (isScan(phrase)) {
         // Goes out at once: it only looks, and what it looks at changes.
         const problem = scan();
         if (problem) void speak(problem);
@@ -47,7 +50,11 @@ export function useVoiceLink() {
     onStandDown: standDown,
     onSentence: (text) => gateVoiceLink.onSentence(text),
   });
-  const { state, meter } = voice;
+  const { state, meter, support } = voice;
+
+  useEffect(() => {
+    gateVoiceLink.talkKey = support?.state === "ready" ? TALK_KEY : null;
+  }, [support]);
 
   useEffect(() => setHud({ listening: state !== "off" }), [state]);
 

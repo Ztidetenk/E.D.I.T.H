@@ -11,7 +11,6 @@ const speak = (text: string) => gateVoiceLink.speak(text);
 /** The gate wired to the HUD's socket, reticle and voice. */
 export function GatePanel() {
   const connected = useHud((hud) => hud.link !== 'closed');
-  const listening = useHud((hud) => hud.listening);
   const gate = useConfirmationGate({ connected, subscribe: onServerMessage, send: sendMessage, speak });
 
   const action = gate.current?.action ?? null;
@@ -29,5 +28,5 @@ export function GatePanel() {
   }, [onSentence]);
 
   // Outside the center stage, so that no drawer or wing can cover it.
-  return createPortal(<ConfirmationGate gate={gate} listening={listening} />, document.body);
+  return createPortal(<ConfirmationGate gate={gate} talkKey={gateVoiceLink.talkKey} />, document.body);
 }

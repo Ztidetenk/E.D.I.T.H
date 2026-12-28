@@ -3,15 +3,16 @@ import { VoiceListener, type ListenerState } from "./listener";
 import { openMicMeter, type MicMeter } from "./micLevel";
 import { checkSupport, createLocalRecognition, installLanguage, type Support } from "./onDevice";
 import { isStandDown } from "./phrases";
-import { isSpeaking, onSpeakingChange, stopSpeaking } from "./speech";
+import { holdSpeech, stopSpeaking } from "./speech";
+import { TALK_KEY, watchTalkKey } from "./talkKey";
 
 export interface VoiceOptions {
   lang?: string;
-  /** A spoken command, without the wake word. */
+  /** A spoken command. */
   onCommand: (text: string) => void;
-  /** "EDITH, stand down all drones". It skips the command bar, so it works while Claude is busy. */
+  /** "Stand down all drones". It skips the command bar, so it works while Claude is busy. */
   onStandDown: () => void;
-  /** Sees each finished sentence first, for answers such as "Yes, execute". Return true to consume it. */
+  /** Sees what was said first, for answers such as "Yes, execute". Return true to consume it. */
   onSentence?: (text: string) => boolean;
 }
 
@@ -20,10 +21,8 @@ export interface Voice {
   state: ListenerState;
   interim: string;
   error: string | null;
-  wake: boolean;
   installing: boolean;
   meter: MicMeter | null;
-  setWake: (on: boolean) => void;
   press: () => void;
   release: () => void;
   install: () => Promise<void>;
@@ -38,7 +37,6 @@ export function useVoice(options: VoiceOptions): Voice {
   const [state, setState] = useState<ListenerState>("off");
   const [interim, setInterim] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [wake, setWakeState] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [meter, setMeter] = useState<MicMeter | null>(null);
   const listener = useRef<VoiceListener | null>(null);
@@ -56,34 +54,27 @@ export function useVoice(options: VoiceOptions): Voice {
     if (!ready) return;
     const l = new VoiceListener({
       create: () => createLocalRecognition(lang),
-      onSentence: (text) => {
-        if (isStandDown(text)) {
-          latest.current.onStandDown();
-          return true;
-        }
-        return latest.current.onSentence?.(text) ?? false;
+      onSaid: (text) => {
+        if (!text) setError(`Nothing was heard. Keep ${TALK_KEY} or the button held while you speak.`);
+        else if (isStandDown(text)) latest.current.onStandDown();
+        else if (!latest.current.onSentence?.(text)) latest.current.onCommand(text);
       },
-      onCommand: (text) => latest.current.onCommand(text),
-      onState: setState,
+      onState: (next) => {
+        // E.D.I.T.H. waits with speaking until the microphone is off, so it never hears her.
+        holdSpeech(next === "talking");
+        setState(next);
+      },
       onInterim: setInterim,
-      onError: (message) => {
-        setError(message);
-        setWakeState(false);
-      },
+      onError: setError,
     });
     listener.current = l;
-    if (isSpeaking()) l.setSpeaking(true);
-    const off = onSpeakingChange((s) => l.setSpeaking(s));
     return () => {
-      off();
       l.dispose();
       listener.current = null;
-      setState("off");
-      setWakeState(false);
     };
   }, [ready, lang]);
 
-  // The microphone is open for the waveform only while E.D.I.T.H. is listening.
+  // The microphone is open for the waveform only while the operator talks.
   const listening = state !== "off";
   useEffect(() => {
     if (!listening) return;
@@ -104,51 +95,15 @@ export function useVoice(options: VoiceOptions): Voice {
     };
   }, [listening]);
 
-  const setWake = useCallback((on: boolean) => {
-    if (!listener.current) return;
-    setError(null);
-    setWakeState(on);
-    listener.current.setWake(on);
-  }, []);
   const press = useCallback(() => {
     if (!listener.current) return;
     setError(null);
     stopSpeaking();
-    listener.current.pressToTalk();
+    listener.current.press();
   }, []);
-  const release = useCallback(() => listener.current?.releaseToTalk(), []);
+  const release = useCallback(() => listener.current?.release(), []);
 
-  useEffect(() => {
-    if (!ready) return;
-    let held = false;
-    // Capture phase, so the key also works while a terminal has the focus.
-    const down = (e: KeyboardEvent) => {
-      if (!e.altKey || e.code !== "Space") return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (!held) press();
-      held = true;
-    };
-    const up = (e: KeyboardEvent) => {
-      if (!held || (e.code !== "Space" && e.key !== "Alt")) return;
-      e.preventDefault();
-      e.stopPropagation();
-      held = false;
-      release();
-    };
-    const blur = () => {
-      if (held) release();
-      held = false;
-    };
-    window.addEventListener("keydown", down, true);
-    window.addEventListener("keyup", up, true);
-    window.addEventListener("blur", blur);
-    return () => {
-      window.removeEventListener("keydown", down, true);
-      window.removeEventListener("keyup", up, true);
-      window.removeEventListener("blur", blur);
-    };
-  }, [ready, press, release]);
+  useEffect(() => (ready ? watchTalkKey(press, release) : undefined), [ready, press, release]);
 
   const install = useCallback(async () => {
     setInstalling(true);
@@ -159,5 +114,5 @@ export function useVoice(options: VoiceOptions): Voice {
     setInstalling(false);
   }, [lang]);
 
-  return { support, state, interim, error, wake, installing, meter, setWake, press, release, install };
+  return { support, state, interim, error, installing, meter, press, release, install };
 }

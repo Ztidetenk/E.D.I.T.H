@@ -1,5 +1,6 @@
 import { Mic, MicOff } from "lucide-react";
-import { createContext, useContext, useRef, type ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
+import { TALK_KEY } from "./talkKey";
 import { useVoiceLink } from "./useVoiceLink";
 
 type VoiceLink = ReturnType<typeof useVoiceLink>;
@@ -16,36 +17,28 @@ export function useSharedVoice(): VoiceLink {
   return link;
 }
 
-/** A shorter press than this turns listening on or off. A longer one is push to talk. */
-const TAP_MS = 250;
-
-/** Props for a button that starts or stops voice when tapped, and is push to talk while held. */
+/** Props for a button that listens while it is held, by pointer or by keyboard. */
 export function useTalkButton() {
   const { voice } = useSharedVoice();
-  const pressedAt = useRef<number | null>(null);
-  const { wake, setWake, press, release } = voice;
-  const end = (tap: boolean) => {
-    if (pressedAt.current === null) return;
-    const held = performance.now() - pressedAt.current;
-    pressedAt.current = null;
-    release();
-    if (tap && held < TAP_MS) setWake(!wake);
-  };
+  const { press, release } = voice;
+  const isPress = (e: React.KeyboardEvent) => e.key === "Enter" || e.key === " ";
   return {
     type: "button" as const,
     disabled: voice.support?.state !== "ready",
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
       if (e.button !== 0) return;
       e.currentTarget.setPointerCapture(e.pointerId);
-      pressedAt.current = performance.now();
       press();
     },
-    onPointerUp: () => end(true),
-    onPointerCancel: () => end(false),
-    // Enter and Space arrive as a click without a pointer.
-    onClick: (e: React.MouseEvent) => {
-      if (e.detail === 0) setWake(!wake);
+    onPointerUp: release,
+    onPointerCancel: release,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (isPress(e) && !e.repeat) press();
     },
+    onKeyUp: (e: React.KeyboardEvent) => {
+      if (isPress(e)) release();
+    },
+    onBlur: release,
   };
 }
 
@@ -53,19 +46,17 @@ export function useTalkButton() {
 export function MicButton() {
   const { voice } = useSharedVoice();
   const talk = useTalkButton();
-  const on = voice.state !== "off";
-  const label = on ? "Stop voice" : "Start voice";
   return (
     <button
       {...talk}
       className="icon-btn touch-none select-none"
-      aria-pressed={on}
-      aria-label={`Microphone: ${label.toLowerCase()}, or hold to talk`}
+      aria-pressed={voice.state === "talking"}
+      aria-label="Microphone: hold to talk"
       title={
         !voice.support
           ? "Checking the microphone"
           : voice.support.state === "ready"
-            ? `${label}, or hold to talk (Alt+Space)`
+            ? `Hold to talk (${TALK_KEY})`
             : voice.support.message
       }
     >
