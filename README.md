@@ -84,6 +84,24 @@ Pictures stay in the page. One frame, at most 1280 pixels wide, goes to Claude C
 
 `@mediapipe/tasks-vision` is pinned to 0.10.35. From 1.0.0 on it sends usage metrics to Google and has no switch for that. The runtime is served from the installed package, not from the CDN in the spec.
 
+## Which model answers
+
+Every prompt gets a model and an effort level, still through your own `claude` login:
+
+| Tier | Model and effort | For |
+| - | - | - |
+| `FAST` | Haiku 5.5, low | Short questions, definitions, greetings, checks of your directives |
+| `SEARCH` | Sonnet 5.6, medium | Web searches, news, summaries, explanations, advice |
+| `HEAVY` | Opus 5.6, high | Code, building, files, bugs, and anything with a picture |
+
+The wording decides, in under a millisecond. When rules clash, the first match in `route()` in `server/src/modelRouter.ts` wins: "search for the latest build tools" is a search, "search this repo" is coding work. A prompt without a clear signal goes to Sonnet. If the HUD sends `classify: true`, Haiku decides those instead, and Sonnet takes over when it needs more than 3 seconds.
+
+To choose yourself, pick a model on the HUD, or start the prompt with "use opus to ..." or `/opus ...` (also `sonnet` and `haiku`), which wins over the HUD.
+
+Continuing a session keeps one conversation, whichever models take turns in it. If you ask a quick question outside of it and then continue with heavy work, that work goes back to the earlier session. The server forgets this when it restarts.
+
+Prompts in Stark Protocols are always routed by their wording. Drones use the model set in Claude Code.
+
 ## Login rules
 
 - `--bare` is never passed, because bare mode ignores the subscription login. Anthropic says it will become the default for `claude -p`. If the installed CLI lists a `--no-bare` flag, the server uses it. That flag name is a guess, since no opt-out is documented yet. Otherwise a rejected login is reported as `bare_mode`.
@@ -114,6 +132,7 @@ The socket messages carry the same information as the spec's contract under diff
 | `system:status`, `system:auth_error` | `hello` and `status` |
 | `edith:state` | The HUD works it out from the `brain.*` events |
 | `edith:text_delta`, `edith:tool_use` | `brain.delta`, `brain.tool` |
+| `edith:route` | `brain.route` |
 | `edith:complete` | `brain.result` or `brain.error` |
 | `protocol:trigger` | `protocol.trigger` with `id` |
 | `vault:toggle_directive` with `lineIndex` | `vault.toggle` with `line`, `text`, `rev` and `done`, so a changed file cannot tick the wrong line |

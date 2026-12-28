@@ -8,6 +8,7 @@ import {
   MAX_FRAME_LENGTH,
   type VisionFrame,
 } from "@edith/shared/protocol";
+import { isTier } from "@edith/shared/routing";
 import { createAccess } from "./access.ts";
 import type { Config } from "./config.ts";
 import { EdithBrain } from "./edithBrain.ts";
@@ -84,16 +85,19 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
 }
 
 function readPrompt(message: Message): BrainPrompt {
-  const { requestId, text, sessionId, continueLatest, frame } = message;
+  const { requestId, text, sessionId, continueLatest, tier, frame } = message;
   if (typeof requestId !== "string" || !requestId) throw new Error("brain.prompt needs a requestId.");
   if (typeof text !== "string") throw new Error("brain.prompt needs text.");
   if (sessionId != null && typeof sessionId !== "string") throw new Error("sessionId must be a string.");
+  if (tier != null && !isTier(tier)) throw new Error("tier must be FAST, SEARCH or HEAVY.");
   return {
     type: "brain.prompt",
     requestId,
     text,
     ...(sessionId ? { sessionId } : {}),
     continueLatest: continueLatest === true,
+    ...(tier ? { tier } : {}),
+    classify: message.classify === true,
     ...(frame != null ? { frame: readFrame(frame) } : {}),
   };
 }
