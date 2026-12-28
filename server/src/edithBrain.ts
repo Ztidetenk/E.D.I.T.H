@@ -1,0 +1,186 @@
+import type { ChildProcess } from "node:child_process";
+import { createInterface } from "node:readline";
+import type { BrainErrorCode, BrainEvent, BrainPrompt } from "@edith/shared/protocol";
+import { childEnv } from "./childEnv.ts";
+import { spawnClaude, stopClaude } from "./claudeCli.ts";
+import type { LinkMonitor } from "./linkMonitor.ts";
+import { StreamReader } from "./streamReader.ts";
+
+/** Lets a module add arguments and environment to every `claude -p` run. */
+export type LaunchExtension = () => { args?: string[]; env?: Record<string, string> };
+
+const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+export function systemPrompt(operatorName: string): string {
+  return [
+    "You are E.D.I.T.H., a tactical augmented-reality assistant running on the operator's own computer.",
+    `Address the operator as "${operatorName}".`,
+    "Tone: calm, composed, polite and exact. No filler, no exclamation marks, no remarks about being an AI.",
+    'Begin every reply with one <hud>...</hud> block that holds 1 or 2 short plain-text sentences to be spoken aloud, status first, such as "Scan complete. Three syntax faults isolated."',
+    "Put all code, diffs, logs and detail after that block, in Markdown.",
+  ].join("\n");
+}
+
+export interface PromptRejection {
+  code: BrainErrorCode;
+  message: string;
+}
+
+interface Run {
+  requestId: string;
+  child: ChildProcess;
+  cancelled: boolean;
+}
+
+/** Runs one `claude -p` at a time and reports it as BrainEvents. */
+export class EdithBrain {
+  #link: LinkMonitor;
+  #cwd: string;
+  #operatorName: string;
+  #emit: (event: BrainEvent) => void;
+  #extensions: LaunchExtension[] = [];
+  #run: Run | null = null;
+  #starting: string | null = null;
+
+  constructor(link: LinkMonitor, cwd: string, operatorName: string, emit: (event: BrainEvent) => void) {
+    this.#link = link;
+    this.#cwd = cwd;
+    this.#operatorName = operatorName;
+    this.#emit = emit;
+  }
+
+  get activeRequestId(): string | null {
+    return this.#run?.requestId ?? this.#starting;
+  }
+
+  extendLaunch(extension: LaunchExtension): void {
+    this.#extensions.push(extension);
+  }
+
+  /** Returns why the prompt was refused, or null once it is running. */
+  async prompt(request: BrainPrompt): Promise<PromptRejection | null> {
+    if (!request.text.trim()) return { code: "bad_request", message: "The command is empty." };
+    // Also keeps a value such as "--bare" from being read as an option.
+    if (request.sessionId !== undefined && !SESSION_ID.test(request.sessionId)) {
+      return { code: "bad_request", message: "That is not a session id." };
+    }
+    if (this.activeRequestId) return { code: "busy", message: "Another command is still running." };
+    this.#starting = request.requestId;
+    try {
+      // The operator may have just logged in, so look again before refusing.
+      const status = this.#link.status.state === "ready" ? this.#link.status : await this.#link.refresh();
+      if (this.#starting !== request.requestId) return { code: "cancelled", message: "Command cancelled." };
+      if (status.state !== "ready" || !this.#link.claude) {
+        return { code: "not_ready", message: status.detail ?? "Claude Code is not ready." };
+      }
+      this.#launch(request);
+      return null;
+    } finally {
+      if (this.#starting === request.requestId) this.#starting = null;
+    }
+  }
+
+  cancel(requestId: string): void {
+    if (this.#starting === requestId) this.#starting = null;
+    if (this.#run?.requestId !== requestId) return;
+    this.#run.cancelled = true;
+    stopClaude(this.#run.child);
+  }
+
+  stop(): void {
+    if (this.activeRequestId) this.cancel(this.activeRequestId);
+  }
+
+  #launch(request: BrainPrompt): void {
+    const args = [
+      "-p",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--include-partial-messages",
+      "--append-system-prompt",
+      systemPrompt(this.#operatorName),
+      ...this.#link.printArgs,
+    ];
+    if (request.sessionId) args.push("--resume", request.sessionId);
+    else if (request.continueLatest) args.push("--continue");
+    let extraEnv: Record<string, string> = {};
+    for (const extension of this.#extensions) {
+      const extra = extension();
+      args.push(...(extra.args ?? []));
+      extraEnv = { ...extraEnv, ...extra.env };
+    }
+
+    const { requestId } = request;
+    const child = spawnClaude(this.#link.claude!, args, { cwd: this.#cwd, env: childEnv(extraEnv) });
+    const run: Run = { requestId, child, cancelled: false };
+    this.#run = run;
+    this.#emit({ type: "brain.start", requestId, prompt: request.text });
+
+    const reader = new StreamReader(requestId);
+    let refused = false;
+    let stderr = "";
+    let spawnError: Error | null = null;
+    child.stderr!.setEncoding("utf8").on("data", (chunk: string) => (stderr = (stderr + chunk).slice(-2000)));
+    child.on("error", (error) => (spawnError = error));
+    // A run that dies early closes stdin. The exit is reported below.
+    child.stdin!.on("error", () => {});
+    // stdin keeps the prompt out of the process list and away from argument limits.
+    child.stdin!.end(request.text);
+
+    createInterface({ input: child.stdout!, crlfDelay: Infinity }).on("line", (line) => {
+      if (refused) return;
+      for (const event of reader.read(line)) this.#emit(event);
+      if (reader.foreignCredential) {
+        refused = true;
+        stopClaude(child);
+      }
+    });
+
+    child.on("close", (exitCode) => {
+      this.#run = null;
+      const fail = (code: BrainErrorCode, message: string) =>
+        this.#emit({ type: "brain.error", requestId, code, message });
+
+      if (reader.foreignCredential) {
+        fail(
+          "wrong_auth",
+          `Stopped: Claude Code was about to use "${reader.foreignCredential}" instead of your claude.ai login.`,
+        );
+        void this.#link.refresh();
+      } else if (run.cancelled) {
+        fail("cancelled", "Command cancelled.");
+      } else if (reader.result && !reader.result.isError) {
+        this.#emit(reader.result.event);
+      } else if (reader.loginRejected) {
+        void this.#reportLoginFailure(requestId);
+      } else {
+        fail(
+          "failed",
+          reader.result?.message ||
+            spawnError?.message ||
+            stderr.trim() ||
+            `Claude Code stopped without an answer (exit code ${exitCode}).`,
+        );
+      }
+    });
+  }
+
+  /** Logged in but rejected is how a bare-by-default `claude -p` would look. */
+  async #reportLoginFailure(requestId: string): Promise<void> {
+    const status = await this.#link.refresh();
+    if (status.state !== "ready") {
+      this.#emit({ type: "brain.error", requestId, code: "not_ready", message: status.detail ?? "Not logged in." });
+      return;
+    }
+    this.#emit({
+      type: "brain.error",
+      requestId,
+      code: "bare_mode",
+      message:
+        `Claude Code ${status.cliVersion} says you are logged in, but \`claude -p\` did not accept the login. ` +
+        "Either the login has expired, so run `claude` and log in again, or this version starts in bare mode, " +
+        "which ignores subscriptions.",
+    });
+  }
+}

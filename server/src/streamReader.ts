@@ -1,0 +1,148 @@
+import type { BrainEvent, BrainResult } from "@edith/shared/protocol";
+
+type Json = Record<string, unknown>;
+
+/** Turns the lines of `--output-format stream-json` into BrainEvents. */
+export class StreamReader {
+  result: { isError: boolean; message: string; event: BrainResult } | null = null;
+  /** The key source from system/init, when it is not the claude.ai login. */
+  foreignCredential: string | null = null;
+  loginRejected = false;
+  #requestId: string;
+  #sessionId = "";
+  #answers: string[] = [];
+
+  constructor(requestId: string) {
+    this.#requestId = requestId;
+  }
+
+  read(line: string): BrainEvent[] {
+    let message: Json;
+    try {
+      const parsed: unknown = JSON.parse(line);
+      if (!isObject(parsed)) return [];
+      message = parsed;
+    } catch {
+      return [];
+    }
+    const requestId = this.#requestId;
+    // Only the main conversation is spoken, but subagent tool calls belong in the feed.
+    const fromSubagent = typeof message.parent_tool_use_id === "string";
+
+    if (message.type === "system" && message.subtype === "init") {
+      const source = message.apiKeySource;
+      if (typeof source === "string" && source !== "none" && source !== "oauth") {
+        this.foreignCredential = source;
+        return [];
+      }
+      const first = !this.#sessionId;
+      this.#sessionId = string(message.session_id);
+      // Background work can start another turn, which repeats init.
+      return first
+        ? [{ type: "brain.session", requestId, sessionId: this.#sessionId, model: string(message.model) || null }]
+        : [];
+    }
+
+    if (message.type === "system" && message.subtype === "api_retry") {
+      if (message.error === "authentication_failed") this.loginRejected = true;
+      return [
+        {
+          type: "brain.retry",
+          requestId,
+          attempt: Number(message.attempt) || 0,
+          maxRetries: Number(message.max_retries) || 0,
+          reason: string(message.error) || "unknown",
+        },
+      ];
+    }
+
+    if (message.type === "stream_event" && !fromSubagent) {
+      const delta = isObject(message.event) ? message.event.delta : null;
+      return isObject(delta) && delta.type === "text_delta" && typeof delta.text === "string"
+        ? [{ type: "brain.delta", requestId, text: delta.text }]
+        : [];
+    }
+
+    if (message.type === "assistant" || message.type === "user") {
+      if (message.error === "authentication_failed") this.loginRejected = true;
+      const content = isObject(message.message) ? message.message.content : null;
+      if (!Array.isArray(content)) return [];
+      return content.filter(isObject).flatMap((block): BrainEvent[] => {
+        if (message.type === "assistant" && block.type === "tool_use") {
+          return [
+            {
+              type: "brain.tool",
+              requestId,
+              toolUseId: string(block.id),
+              name: string(block.name),
+              target: toolTarget(block.input),
+            },
+          ];
+        }
+        if (message.type === "user" && block.type === "tool_result") {
+          return [
+            {
+              type: "brain.toolResult",
+              requestId,
+              toolUseId: string(block.tool_use_id),
+              isError: block.is_error === true,
+            },
+          ];
+        }
+        return [];
+      });
+    }
+
+    if (message.type === "result") {
+      const text = string(message.result);
+      const isError = message.is_error === true || message.subtype !== "success";
+      if (!isError) {
+        this.loginRejected = false;
+        this.#answers.push(text);
+      }
+      const answer = splitHud(this.#answers.join("\n\n"));
+      const errors = Array.isArray(message.errors) ? message.errors.filter((e) => typeof e === "string") : [];
+      this.result = {
+        isError,
+        message: text || errors.join("\n") || string(message.subtype),
+        event: {
+          type: "brain.result",
+          requestId,
+          sessionId: string(message.session_id) || this.#sessionId,
+          ...answer,
+          durationMs: Number(message.duration_ms) || 0,
+        },
+      };
+    }
+    return [];
+  }
+}
+
+export function splitHud(answer: string): { hud: string | null; text: string } {
+  const spoken: string[] = [];
+  const text = answer.replace(/<hud>([\s\S]*?)<\/hud>/gi, (_, line: string) => {
+    if (line.trim()) spoken.push(line.trim());
+    return "";
+  });
+  return { hud: spoken.join(" ") || null, text: text.trim() };
+}
+
+function toolTarget(input: unknown): string {
+  if (!isObject(input)) return "";
+  for (const key of ["file_path", "notebook_path", "command", "pattern", "query", "url", "description", "path"]) {
+    const value = input[key];
+    if (typeof value === "string" && value) {
+      const line = value.replace(/\s+/g, " ").trim();
+      return line.length > 120 ? `${line.slice(0, 119)}…` : line;
+    }
+  }
+  return "";
+}
+
+function isObject(value: unknown): value is Json {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function string(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}

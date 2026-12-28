@@ -1,0 +1,145 @@
+/**
+ * Messages on the /ws socket. Each one is a flat JSON object with a `type`
+ * of the form "<area>.<name>". Areas owned by other modules ("gate",
+ * "drone", "telemetry") keep their types in their own files here.
+ */
+
+export type LinkState =
+  /** Signed in with a claude.ai account. Prompts will run. */
+  | "ready"
+  /** The `claude` executable was not found. */
+  | "cli_missing"
+  /** Found, but nobody is signed in. */
+  | "logged_out"
+  /** Signed in with something other than a claude.ai login, such as an API key. Prompts are refused. */
+  | "wrong_auth"
+  /** `claude` ran but did not answer in a way we understand. */
+  | "cli_error";
+
+export interface LinkStatus {
+  state: LinkState;
+  cliVersion: string | null;
+  /** `authMethod` as reported by `claude auth status`. */
+  authMethod: string | null;
+  /** Text for the warning banner, or null when ready. */
+  banner: string | null;
+  /** One sentence that explains the banner, or null when ready. */
+  detail: string | null;
+}
+
+export type BrainErrorCode =
+  | "not_ready"
+  | "busy"
+  | "bad_request"
+  | "cancelled"
+  /** The CLI picked up an API key or other credential, so the run was stopped. */
+  | "wrong_auth"
+  /** The login works, but `claude -p` ignored it: this CLI version probably defaults to bare mode. */
+  | "bare_mode"
+  | "failed";
+
+// HUD -> server
+
+export interface BrainPrompt {
+  type: "brain.prompt";
+  /** Chosen by the HUD and repeated on every event of this run. */
+  requestId: string;
+  text: string;
+  /** Resume this session. Wins over `continueLatest`. */
+  sessionId?: string;
+  /** Continue the most recent session in the working folder. */
+  continueLatest?: boolean;
+}
+export interface BrainCancel {
+  type: "brain.cancel";
+  requestId: string;
+}
+export interface StatusRefresh {
+  type: "status.refresh";
+}
+export type CoreClientMessage = BrainPrompt | BrainCancel | StatusRefresh;
+
+// Server -> HUD
+
+/** First message on every connection. */
+export interface Hello {
+  type: "hello";
+  operatorName: string;
+  status: LinkStatus;
+  /** A run already in progress, if any. */
+  activeRequestId: string | null;
+}
+export interface StatusChanged {
+  type: "status";
+  status: LinkStatus;
+}
+export interface BrainStart {
+  type: "brain.start";
+  requestId: string;
+  prompt: string;
+}
+export interface BrainSession {
+  type: "brain.session";
+  requestId: string;
+  sessionId: string;
+  model: string | null;
+}
+/** Raw text as it streams. It can contain a <hud>...</hud> block, possibly split between deltas. */
+export interface BrainDelta {
+  type: "brain.delta";
+  requestId: string;
+  text: string;
+}
+export interface BrainTool {
+  type: "brain.tool";
+  requestId: string;
+  toolUseId: string;
+  name: string;
+  /** Short description of what the tool acts on: a path, command or pattern. */
+  target: string;
+}
+export interface BrainToolResult {
+  type: "brain.toolResult";
+  requestId: string;
+  toolUseId: string;
+  isError: boolean;
+}
+export interface BrainRetry {
+  type: "brain.retry";
+  requestId: string;
+  attempt: number;
+  maxRetries: number;
+  reason: string;
+}
+/** The run finished. Exactly one of brain.result and brain.error ends each run. */
+export interface BrainResult {
+  type: "brain.result";
+  requestId: string;
+  sessionId: string;
+  /** Lines to speak and show as subtitles, taken from <hud> blocks. */
+  hud: string | null;
+  /** The answer in Markdown, without the <hud> blocks. */
+  text: string;
+  durationMs: number;
+}
+export interface BrainError {
+  type: "brain.error";
+  requestId: string;
+  code: BrainErrorCode;
+  message: string;
+}
+/** A message from this HUD could not be handled. Sent only to the HUD that sent it. */
+export interface ProtocolError {
+  type: "error";
+  message: string;
+}
+export type BrainEvent =
+  | BrainStart
+  | BrainSession
+  | BrainDelta
+  | BrainTool
+  | BrainToolResult
+  | BrainRetry
+  | BrainResult
+  | BrainError;
+export type CoreServerMessage = Hello | StatusChanged | BrainEvent | ProtocolError;

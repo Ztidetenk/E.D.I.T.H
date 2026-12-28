@@ -1,0 +1,91 @@
+import { createServer } from "node:http";
+import express from "express";
+import type { BrainCancel, BrainError, BrainPrompt, CoreServerMessage } from "@edith/shared/protocol";
+import { createAccess } from "./access.ts";
+import type { Config } from "./config.ts";
+import { EdithBrain } from "./edithBrain.ts";
+import { Hub, type Message } from "./hub.ts";
+import { LinkMonitor } from "./linkMonitor.ts";
+import type { ServerModule } from "./modules.ts";
+
+export interface RunningServer {
+  close(): Promise<void>;
+}
+
+export async function startServer(config: Config, modules: ServerModule[]): Promise<RunningServer> {
+  const access = createAccess([config.port, config.clientPort]);
+  const app = express();
+  app.disable("x-powered-by");
+  app.use((req, res, next) => {
+    if (access.isLocal(req)) next();
+    else res.status(403).json({ error: "E.D.I.T.H. only answers this machine." });
+  });
+
+  const http = createServer(app);
+  const hub = new Hub(http, access);
+  const broadcast = (message: CoreServerMessage) => hub.broadcast(message);
+  const link = new LinkMonitor(config.claudeBin, config.workdir, (status) => broadcast({ type: "status", status }));
+  const brain = new EdithBrain(link, config.workdir, config.operatorName, broadcast);
+
+  app.get("/api/status", (_req, res) => void res.json(link.status));
+  hub.onConnect((client) => {
+    const hello: CoreServerMessage = {
+      type: "hello",
+      operatorName: config.operatorName,
+      status: link.status,
+      activeRequestId: brain.activeRequestId,
+    };
+    client.send(hello);
+  });
+  hub.handle("status", async () => void (await link.refresh()));
+  hub.handle("brain", async (message, client) => {
+    if (message.type === "brain.cancel") {
+      brain.cancel(readCancel(message).requestId);
+      return;
+    }
+    if (message.type !== "brain.prompt") throw new Error(`Unknown message type "${message.type}".`);
+    const request = readPrompt(message);
+    const rejection = await brain.prompt(request);
+    if (rejection) {
+      const error: BrainError = { type: "brain.error", requestId: request.requestId, ...rejection };
+      client.send(error);
+    }
+  });
+
+  const cleanups = modules.map((setUp) => setUp({ app, hub, brain, access, config }));
+
+  await new Promise<void>((resolve, reject) => {
+    http.once("error", reject);
+    http.listen(config.port, "127.0.0.1", resolve);
+  });
+  void link.refresh();
+
+  return {
+    close: async () => {
+      for (const cleanup of cleanups) cleanup?.();
+      brain.stop();
+      link.stop();
+      hub.close();
+      await new Promise((resolve) => http.close(resolve));
+    },
+  };
+}
+
+function readPrompt(message: Message): BrainPrompt {
+  const { requestId, text, sessionId, continueLatest } = message;
+  if (typeof requestId !== "string" || !requestId) throw new Error("brain.prompt needs a requestId.");
+  if (typeof text !== "string") throw new Error("brain.prompt needs text.");
+  if (sessionId != null && typeof sessionId !== "string") throw new Error("sessionId must be a string.");
+  return {
+    type: "brain.prompt",
+    requestId,
+    text,
+    ...(sessionId ? { sessionId } : {}),
+    continueLatest: continueLatest === true,
+  };
+}
+
+function readCancel(message: Message): BrainCancel {
+  if (typeof message.requestId !== "string") throw new Error("brain.cancel needs a requestId.");
+  return { type: "brain.cancel", requestId: message.requestId };
+}

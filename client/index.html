@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>E.D.I.T.H. link test</title>
+    <style>
+      body { background: #040b16; color: #f0f9ff; font: 14px/1.5 monospace; margin: 2rem; }
+      #banner { color: #ef4444; }
+      #log { white-space: pre-wrap; }
+      input { width: 32rem; background: #040b16; color: inherit; border: 1px solid #38bdf8; padding: 0.4rem; }
+    </style>
+  </head>
+  <body>
+    <!-- Placeholder page that exercises the server. The HUD replaces it. -->
+    <p id="banner">CONNECTING</p>
+    <form id="form"><input id="text" placeholder="Command E.D.I.T.H...." autocomplete="off" /></form>
+    <pre id="log"></pre>
+    <script type="module">
+      const banner = document.getElementById("banner");
+      const log = document.getElementById("log");
+      const text = document.getElementById("text");
+      const ws = new WebSocket(`ws://${location.host}/ws`);
+      let sessionId;
+      ws.onclose = () => (banner.textContent = "SERVER LINK LOST");
+      ws.onmessage = ({ data }) => {
+        const msg = JSON.parse(data);
+        if (msg.type === "hello" || msg.type === "status") {
+          banner.textContent = msg.status.banner ?? `ONLINE (claude ${msg.status.cliVersion})`;
+        } else if (msg.type === "brain.delta") {
+          log.append(msg.text);
+        } else {
+          if (msg.type === "brain.result") sessionId = msg.sessionId;
+          log.append(`\n[${msg.type}] ${JSON.stringify(msg)}\n`);
+        }
+      };
+      document.getElementById("form").onsubmit = (event) => {
+        event.preventDefault();
+        ws.send(JSON.stringify({ type: "brain.prompt", requestId: crypto.randomUUID(), text: text.value, sessionId }));
+        text.value = "";
+      };
+    </script>
+  </body>
+</html>
