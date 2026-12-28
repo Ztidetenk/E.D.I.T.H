@@ -1,5 +1,7 @@
-import type { BrainCancel, BrainPrompt, CoreServerMessage } from "@edith/shared/protocol";
+import type { BrainCancel, BrainPrompt, CoreServerMessage, VisionFrame } from "@edith/shared/protocol";
 import type { TelemetryMessage } from "@edith/shared/telemetry";
+import { captureFrame, getFeed, isLive } from "../vision/feed";
+import { asksToLook } from "../vision/phrases";
 import {
   canCommand,
   getHud,
@@ -160,8 +162,12 @@ export function connect(): () => void {
   };
 }
 
-/** Sends the given text, or whatever is in the command bar. False if it could not be sent. */
-export function submitCommand(text?: string): boolean {
+/**
+ * Sends the given text, or whatever is in the command bar. False if it could not be sent.
+ * A camera or screen frame goes along when it is passed in, when the operator turned on
+ * "Attach vision frame", or when the command itself asks to look.
+ */
+export function submitCommand(text?: string, frame?: VisionFrame): boolean {
   const hud = getHud();
   const prompt = (text ?? hud.command).trim();
   if (!prompt || !canCommand(hud)) return false;
@@ -171,8 +177,13 @@ export function submitCommand(text?: string): boolean {
     if (hud.sessionId) message.sessionId = hud.sessionId;
     else message.continueLatest = true;
   }
+  const look = asksToLook(prompt, getFeed().kind);
+  const picture = frame ?? (isLive() && (hud.attachFrame || look) ? captureFrame() : null);
+  if (picture) message.frame = picture;
   if (!sendMessage(message)) return false;
-  setHud({ command: "" });
+  setHud({ command: "", attachFrame: false });
+  if (picture) pushFeed("system", "Vision frame sent to Claude Code");
+  else if (look) pushFeed("system", "No picture was attached", "Open AR Vision or Screen Intel first.");
   track(id, prompt);
   return true;
 }

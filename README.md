@@ -21,11 +21,86 @@ Then open http://127.0.0.1:5173. To change your operator name, working folder or
 
 New server features go in their own folder and add one line to `server/src/modules.ts`.
 
+## Drones
+
+A drone is a real terminal that runs `claude` or your shell. It belongs to the server, so it keeps running when you reload the page or close the Terminal Deck, and ends when the server stops. "Stand down all drones" stops every drone and what it started, and no other terminal on your computer. A program that detached itself completely from its drone is not found.
+
+On Windows, shell drones use PowerShell 7 when it is installed and Windows PowerShell otherwise. If the native terminal package cannot load, shell drones run in a simple line mode and the Terminal Deck says so.
+
+Claude drones ask the confirmation gate before risky commands. Shell drones do not: they are plain terminals.
+
+## Stark Protocols
+
+A protocol is a list of steps in `config/protocols.json`, started from the HUD or by saying "EDITH, initiate Repo Audit protocol". The file is created with four starters on the first start. It is yours to edit, git ignores it, and the HUD picks up changes at once.
+
+```json
+{
+  "id": "MORNING",
+  "name": "Morning",
+  "description": "Shown when you point at the button.",
+  "requireConfirmation": true,
+  "steps": [
+    { "command": "git fetch" },
+    { "drone": "claude", "cwd": "~/projects/app", "prompt": "Summarise what changed since yesterday." },
+    { "report": "system" }
+  ]
+}
+```
+
+- `command` runs in the system shell (PowerShell on Windows, `sh` elsewhere) in the working folder, for at most 10 minutes. Risky commands still ask on the confirmation gate. The output goes to the Intel Log.
+- `drone` deploys `claude` or `shell`. `cwd` is optional, and so is `prompt` for a Claude drone.
+- `prompt` sends a prompt to E.D.I.T.H. It has to be the last step, because the protocol ends once she starts on it.
+- `report: "system"` reads out load, login, drones and open directives, without using Claude.
+
+A protocol stops at the first step that fails. One with a mistake or an unknown setting is left out, and the HUD says why.
+
+## Directives
+
+The Directives panel shows the checklist in `directives.md` and the entries of `schedule.md`. Both come from the folder in `VAULT_PATH`, or from `sample-vault/`, which is created on the first start. Changes go both ways.
+
+A tick changes one character in the file. If the file was edited since the HUD last showed it, the tick follows the directive's text, and is refused if that text is gone or appears more than once.
+
+## Voice
+
+Listening needs a browser that recognises speech on the device: desktop Chrome 139 or later, or desktop Firefox 160 or later. Edge works once it offers on-device recognition. Everywhere else, including the desktop overlay, listening stays off and the HUD says so. Speech never goes to a server, and only voices that run on your computer are offered for replies.
+
+"Get natural voices" downloads [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) once (about 330 MB, Apache 2.0) from Hugging Face into `.edith/voice`. After that the server makes the speech itself and works offline. Velvet is the default. Delete that folder to remove the voices.
+
+Say "EDITH" and a command, or hold Alt+Space or the "Hold to talk" button. The command lands in the command bar for you to check, unless you turn on "Send spoken commands at once". "EDITH, stand down all drones" always works at once. The microphone is ignored while E.D.I.T.H. speaks.
+
+Windows can keep Alt+Space for its own window menu. If so, use the button.
+
+## AR Vision and Screen Intel
+
+AR Vision shows your camera behind the HUD and marks faces and objects. Screen Intel shows a screen or window you pick. The camera or sharing stops when you leave the mode.
+
+Tracking runs in the page. The first use downloads two MediaPipe models (5 MB) from Google and keeps them, so it works offline afterwards. The tags show measured values, except lines marked `SIM`, which are decorative.
+
+Pictures stay in the page. One frame, at most 1280 pixels wide, goes to Claude Code only when you:
+
+- press SCAN TARGET or SCAN SCREEN, or say "EDITH, scan this";
+- turn on "Attach vision frame", which counts for one command;
+- send a command that asks for it, such as "look at my screen and fix this", while the picture is live.
+
+`@mediapipe/tasks-vision` is pinned to 0.10.35. From 1.0.0 on it sends usage metrics to Google and has no switch for that. The runtime is served from the installed package, not from the CDN in the spec.
+
 ## Login rules
 
 - `--bare` is never passed, because bare mode ignores the subscription login. Anthropic says it will become the default for `claude -p`. If the installed CLI lists a `--no-bare` flag, the server uses it. That flag name is a guess, since no opt-out is documented yet. Otherwise a rejected login is reported as `bare_mode`.
 - `server/src/childEnv.ts` removes every variable that outranks the login: all of `ANTHROPIC_*`, the cloud provider switches and `CLAUDE_CODE_OAUTH_*`.
 - Prompts run only while `claude auth status` reports a `claude.ai` login. That also catches keys set in Claude Code's own settings files. A run that still picks up an API key is stopped.
+
+## Confirmation gate
+
+Each `claude` that E.D.I.T.H. starts gets a hook that sends every shell command to the server before it runs. Risky ones (`rm`, `git reset --hard`, `git push --force`, `del` and similar, listed in `server/src/gate/classify.ts`) wait up to 5 minutes for CONFIRM or ABORT on the HUD. A timeout, a stopped server or a failed hook blocks the command. It needs Claude Code 2.1.295 or later.
+
+It guards against accidents, not against a program that is trying to get around it:
+
+- It reads the command text, so it cannot see what a script or build task does once started.
+- It covers shell commands. File edits and MCP tools follow Claude Code's own permissions.
+- Commands you type yourself in a shell drone are not checked, and neither is a `claude` you start there.
+
+To gate something else on the server, use `gate.runCommand` or `gate.runProtocol` from `server/src/gate/module.ts`.
 
 ## Where this differs from the spec
 
@@ -40,6 +115,10 @@ The socket messages carry the same information as the spec's contract under diff
 | `edith:state` | The HUD works it out from the `brain.*` events |
 | `edith:text_delta`, `edith:tool_use` | `brain.delta`, `brain.tool` |
 | `edith:complete` | `brain.result` or `brain.error` |
+| `protocol:trigger` | `protocol.trigger` with `id` |
+| `vault:toggle_directive` with `lineIndex` | `vault.toggle` with `line`, `text`, `rev` and `done`, so a changed file cannot tick the wrong line |
+| `vault:update` | `vault.update` |
+| `protocol:confirmation_required`, `protocol:confirm` | `gate.pending`, `gate.answer` |
 
 - More than `ANTHROPIC_API_KEY` is stripped from the environment, because other variables also outrank the login.
 - The 120 second silence limit applies while Claude is answering. While a tool runs or waits for your confirmation it is 20 minutes, because tools print nothing.

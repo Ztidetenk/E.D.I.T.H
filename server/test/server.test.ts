@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -6,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { WebSocket } from "ws";
 import type { CoreServerMessage } from "@edith/shared/protocol";
+import type { LaunchExtension } from "../src/edithBrain.ts";
+import type { ServerModule } from "../src/modules.ts";
 import { type RunningServer, startServer } from "../src/server.ts";
 import { pruneFrames } from "../src/visionFrames.ts";
 
@@ -28,12 +31,14 @@ afterEach(async () => {
   for (const name of ["FAKE_CLAUDE", "FAKE_CLAUDE_LOG", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK"]) {
     delete process.env[name];
   }
-  rmSync(dir, { recursive: true, force: true });
+  // Windows locks the folder until a child that was working in it has fully exited.
+  // rmSync gave up at once there, in spite of maxRetries.
+  await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-async function start(scenario = "ok", claudeBin = fake) {
+async function start(scenario = "ok", claudeBin = fake, modules: ServerModule[] = []) {
   process.env.FAKE_CLAUDE = scenario;
-  server = await startServer({ port, clientPort, operatorName: "Peter", workdir: dir, claudeBin }, []);
+  server = await startServer({ port, clientPort, operatorName: "Peter", workdir: dir, claudeBin, vaultPath: dir, protocolsFile: path.join(dir, "protocols.json") }, modules);
   return connect();
 }
 
@@ -80,7 +85,7 @@ test("streams a prompt back over the WebSocket", async () => {
   expect(hud.received.find(is("brain.tool"))).toMatchObject({ name: "Read", target: "a.txt" });
 });
 
-test("never passes --bare, and keeps the prompt and credentials out", async () => {
+test("starts claude with the right arguments and no credentials", async () => {
   process.env.ANTHROPIC_API_KEY = "sk-secret";
   process.env.CLAUDE_CODE_USE_BEDROCK = "1";
   const hud = await start();
@@ -90,6 +95,7 @@ test("never passes --bare, and keeps the prompt and credentials out", async () =
   const { args, env } = spawned();
   expect(args).not.toContain("--bare");
   expect(args).not.toContain("scan this");
+  expect(args[args.indexOf("--allowed-tools") + 1]).toBe("WebSearch");
   expect(env).not.toHaveProperty("ANTHROPIC_API_KEY");
   expect(env).not.toHaveProperty("CLAUDE_CODE_USE_BEDROCK");
 });
@@ -209,4 +215,23 @@ test("only answers requests for this machine", async () => {
   expect(await get({})).toBe(200);
   expect(await get({ host: "evil.example" })).toBe(403);
   expect(await get({ origin: "https://evil.example" })).toBe(403);
+});
+
+const extended = (extension: LaunchExtension): ServerModule[] => [({ brain }) => brain.extendLaunch(extension)];
+
+test("stops a run that a module does not verify", async () => {
+  let exits = 0;
+  const hud = await start("ok", fake, extended(() => ({ verify: () => "gate missing", onExit: () => void exits++ })));
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "scan this" });
+  expect(await hud.until(is("brain.error"))).toMatchObject({ code: "failed", message: "gate missing" });
+  expect(hud.received.some(is("brain.tool"))).toBe(false);
+  expect(exits).toBe(1);
+});
+
+test("refuses the prompt when a module cannot extend the launch", async () => {
+  const hud = await start("ok", fake, extended(({ cliVersion }) => {
+    throw new Error(`too old: ${cliVersion}`);
+  }));
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "scan this" });
+  expect(await hud.until(is("brain.error"))).toMatchObject({ code: "not_ready", message: "too old: 2.1.358" });
 });

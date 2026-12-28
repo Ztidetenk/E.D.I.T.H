@@ -4,6 +4,8 @@ import { FileText, SendHorizontal, Square, TriangleAlert, Wrench, Radio } from "
 import { canCommand, isRunning, setCommand, setHud, useHud, type FeedItem } from "../lib/store";
 import { cancelCommand, submitCommand } from "../lib/link";
 import { VoiceSlot } from "../slots";
+import { useFeed } from "../vision/feed";
+import { asksToLook } from "../vision/phrases";
 import { Panel, Pending } from "./Panel";
 
 const ICON = { tool: Wrench, file: FileText, system: Radio, error: TriangleAlert };
@@ -92,6 +94,10 @@ export function CommandBar() {
   const running = useHud(isRunning);
   const continueSession = useHud((s) => s.continueSession);
   const sessionId = useHud((s) => s.sessionId);
+  const attachFrame = useHud((s) => s.attachFrame);
+  const feed = useFeed();
+  const live = feed.status === "live";
+  const look = asksToLook(command, feed.kind);
   return (
     <form
       className="flex shrink-0 flex-col gap-2.5"
@@ -145,7 +151,18 @@ export function CommandBar() {
           </button>
         )}
       </StarBorder>
-      <Toggle on={false} disabled title="Needs AR Vision or Screen Intel, which are not built yet">
+      <Toggle
+        on={live && (attachFrame || look)}
+        disabled={!live || look}
+        onChange={() => setHud({ attachFrame: !attachFrame })}
+        title={
+          !live
+            ? "Open AR Vision or Screen Intel first"
+            : look
+              ? "Your command asks E.D.I.T.H. to look, so the picture goes along"
+              : "Sends one picture along with your next command"
+        }
+      >
         Attach vision frame
       </Toggle>
       <Toggle

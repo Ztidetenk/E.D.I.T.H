@@ -7,8 +7,16 @@ import type { LinkMonitor } from "./linkMonitor.ts";
 import { StreamReader } from "./streamReader.ts";
 import { FRAME_DIR, saveFrame } from "./visionFrames.ts";
 
-/** Lets a module add arguments and environment to every `claude -p` run. */
-export type LaunchExtension = () => { args?: string[]; env?: Record<string, string> };
+export interface LaunchExtras {
+  args?: string[];
+  env?: Record<string, string>;
+  /** Checked on the first output of the model. A returned message stops the run. */
+  verify?: () => string | null;
+  onExit?: () => void;
+}
+
+/** Lets a module add to every `claude -p` run. Throwing refuses the prompt with that message. */
+export type LaunchExtension = (info: { cliVersion: string }) => LaunchExtras;
 
 const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -90,7 +98,11 @@ export class EdithBrain {
       if (status.state !== "ready" || !this.#link.claude) {
         return { code: "not_ready", message: status.detail ?? "Claude Code is not ready." };
       }
-      this.#launch(request);
+      try {
+        this.#launch(request, status.cliVersion ?? "");
+      } catch (error) {
+        return { code: "not_ready", message: error instanceof Error ? error.message : String(error) };
+      }
       return null;
     } finally {
       if (this.#starting === request.requestId) this.#starting = null;
@@ -108,7 +120,7 @@ export class EdithBrain {
     if (this.activeRequestId) this.cancel(this.activeRequestId);
   }
 
-  #launch(request: BrainPrompt): void {
+  #launch(request: BrainPrompt, cliVersion: string): void {
     const args = [
       "-p",
       "--output-format",
@@ -118,6 +130,10 @@ export class EdithBrain {
       // Edits run without asking. Anything else that needs approval is still denied.
       "--permission-mode",
       "acceptEdits",
+      // Nobody can answer a permission prompt here, so searches would always be refused. WebFetch stays
+      // out: a page can carry instructions for Claude, and an address can carry the operator's data away.
+      "--allowed-tools",
+      "WebSearch",
       "--append-system-prompt",
       systemPrompt(this.#operatorName),
       ...this.#link.printArgs,
@@ -132,8 +148,8 @@ export class EdithBrain {
     if (request.sessionId) args.push("--resume", request.sessionId);
     else if (request.continueLatest) args.push("--continue");
     let extraEnv: Record<string, string> = {};
-    for (const extension of this.#extensions) {
-      const extra = extension();
+    const extras = this.#extensions.map((extension) => extension({ cliVersion }));
+    for (const extra of extras) {
       args.push(...(extra.args ?? []));
       extraEnv = { ...extraEnv, ...extra.env };
     }
@@ -146,6 +162,8 @@ export class EdithBrain {
 
     const reader = new StreamReader(requestId);
     let refused = false;
+    let verified = false;
+    let refusal: string | null = null;
     let stderr = "";
     let spawnError: Error | null = null;
     child.stderr!.setEncoding("utf8").on("data", (chunk: string) => (stderr = (stderr + chunk).slice(-2000)));
@@ -168,7 +186,15 @@ export class EdithBrain {
     expectOutput();
 
     createInterface({ input: child.stdout!, crlfDelay: Infinity }).on("line", (line) => {
-      if (refused) return;
+      if (refused || refusal) return;
+      if (!verified && isModelOutput(line)) {
+        verified = true;
+        refusal = extras.map((extra) => extra.verify?.() ?? null).find((message) => message !== null) ?? null;
+        if (refusal) {
+          stopClaude(child);
+          return;
+        }
+      }
       for (const event of reader.read(line)) this.#emit(event);
       expectOutput();
       if (reader.foreignCredential) {
@@ -179,6 +205,7 @@ export class EdithBrain {
 
     child.on("close", (exitCode) => {
       this.#run = null;
+      for (const extra of extras) extra.onExit?.();
       clearTimeout(watchdog);
       const fail = (code: BrainErrorCode, message: string) =>
         this.#emit({ type: "brain.error", requestId, code, message });
@@ -189,6 +216,8 @@ export class EdithBrain {
           `Stopped: Claude Code was about to use "${reader.foreignCredential}" instead of your claude.ai login.`,
         );
         void this.#link.refresh();
+      } else if (refusal) {
+        fail("failed", refusal);
       } else if (run.cancelled) {
         fail("cancelled", "Command cancelled.");
       } else if (reader.result && !reader.result.isError) {
@@ -226,4 +255,8 @@ export class EdithBrain {
         "which ignores subscriptions.",
     });
   }
+}
+
+function isModelOutput(line: string): boolean {
+  return /"type":\s*"(stream_event|assistant)"/.test(line);
 }

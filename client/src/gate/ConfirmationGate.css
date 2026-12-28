@@ -1,0 +1,129 @@
+.gate {
+  --gate-crimson: #ef4444;
+  --gate-white: #f0f9ff;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: radial-gradient(circle at center, rgb(239 68 68 / 0.05), rgb(40 4 8 / 0.5));
+  box-shadow: inset 0 0 0 1px rgb(239 68 68 / 0.55);
+  /* The rest of the HUD stays usable, above all the button that stands down all drones. */
+  pointer-events: none;
+}
+
+/* The border is a clipped layer behind the panel, because clip-path cuts a normal border off at the corners. */
+.gate__panel {
+  --cut: 16px;
+  box-sizing: border-box;
+  pointer-events: auto;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(560px, 100%);
+  max-height: 100%;
+  padding: 20px 24px;
+  color: var(--gate-white);
+  font-family: Rajdhani, 'Space Grotesk', sans-serif;
+}
+/* Focus starts here for screen readers, but there is nothing to press. */
+.gate .gate__panel:focus-visible {
+  outline: none;
+}
+.gate__panel::before,
+.gate__panel::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  clip-path: polygon(
+    var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)
+  );
+}
+.gate__panel::before {
+  inset: 0;
+  background: var(--gate-crimson);
+}
+.gate__panel::after {
+  inset: 1px;
+  background: rgb(18 7 14);
+}
+
+.gate__header,
+.gate__footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+.gate__header h2 {
+  margin: 0;
+  color: #f87171;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.gate__header span,
+.gate__footer {
+  color: rgb(240 249 255 / 0.72);
+  font-size: 14px;
+}
+.gate__footer span:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
+.gate__action {
+  margin: 0;
+  min-height: 3em;
+  max-height: 40vh;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid rgb(239 68 68 / 0.4);
+  background: rgb(4 11 22 / 0.8);
+  font: 14px/1.5 'JetBrains Mono', ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.gate__reasons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 16px;
+}
+
+.gate__buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.gate__buttons button {
+  min-height: 44px;
+  border: 1px solid var(--gate-white);
+  background: transparent;
+  color: var(--gate-white);
+  font: 600 16px/1 Rajdhani, 'Space Grotesk', sans-serif;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.gate__buttons .gate__confirm {
+  border-color: var(--gate-crimson);
+  background: #b91c1c;
+}
+.gate__buttons .gate__abort:hover {
+  background: rgb(240 249 255 / 0.12);
+}
+.gate__buttons .gate__confirm:hover:enabled {
+  background: #dc2626;
+}
+.gate__buttons button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.gate__buttons button:focus-visible,
+.gate__action:focus-visible {
+  outline: 2px solid var(--gate-white);
+  outline-offset: 2px;
+}

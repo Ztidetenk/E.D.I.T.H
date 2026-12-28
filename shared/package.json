@@ -5,6 +5,11 @@
   "type": "module",
   "exports": {
     "./protocol": "./protocol.ts",
-    "./telemetry": "./telemetry.ts"
+    "./gate": "./gate.ts",
+    "./drones": "./drones.ts",
+    "./speech": "./speech.ts",
+    "./telemetry": "./telemetry.ts",
+    "./protocols": "./protocols.ts",
+    "./vault": "./vault.ts"
   }
 }

@@ -60,7 +60,7 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
     }
   });
 
-  const cleanups = modules.map((setUp) => setUp({ app, hub, brain, access, config }));
+  const cleanups = modules.map((setUp) => setUp({ app, hub, brain, link, access, config }));
 
   await new Promise<void>((resolve, reject) => {
     http.once("error", reject);
