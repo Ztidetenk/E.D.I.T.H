@@ -130,6 +130,10 @@ export class EdithBrain {
       // Edits run without asking. Anything else that needs approval is still denied.
       "--permission-mode",
       "acceptEdits",
+      // Nobody can answer a permission prompt here, so searches would always be refused. WebFetch stays
+      // out: a page can carry instructions for Claude, and an address can carry the operator's data away.
+      "--allowed-tools",
+      "WebSearch",
       "--append-system-prompt",
       systemPrompt(this.#operatorName),
       ...this.#link.printArgs,
