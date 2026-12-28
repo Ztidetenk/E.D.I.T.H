@@ -99,7 +99,7 @@ test('always allow covers the same command until its script changes or it is tak
 
   allowList.remove(allowList.list()[0]!.id);
   assert.deepEqual((await ask('PowerShell', input, deny)).asked, ['permission']);
-  assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')), []);
+  assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')), { auto: false, rules: [] });
 });
 
 test('risky commands use the crimson lock, once, and are never remembered', async () => {
@@ -118,6 +118,29 @@ test('risky commands use the crimson lock, once, and are never remembered', asyn
   assert.equal((await held).permissionDecision, 'allow');
   assert.deepEqual(await ask('Bash', input, deny), { behavior: 'allow', message: undefined, asked: [] });
   assert.deepEqual((await ask('Bash', input, deny)).asked, ['command']);
+});
+
+test('auto-approve answers everything but risky commands, and survives a restart', async () => {
+  const { ask, allowList } = await start();
+  allowList.setAuto(true);
+  assert.deepEqual(await ask('PowerShell', { command: 'python $FILE' }, deny), { behavior: 'allow', message: undefined, asked: [] });
+  assert.deepEqual((await ask('WebFetch', { url: 'https://example.com' }, deny)).asked, []);
+  assert.deepEqual(await ask('Bash', { command: 'rm notes.txt' }, deny).then(({ behavior, asked }) => [behavior, asked]), ['deny', ['command']]);
+  assert.equal(new AllowList(listFile()).auto, true);
+  allowList.setAuto(false);
+  assert.deepEqual((await ask('WebFetch', { url: 'https://example.com' }, deny)).asked, ['permission']);
+  assert.equal(new AllowList(listFile()).auto, false);
+});
+
+test('a list saved by the first version still counts', () => {
+  const allowList = new AllowList(listFile());
+  const permission = describePermission('PowerShell', { command: `python "${script}"` }, dir);
+  allowList.add(permission);
+  const { rules } = JSON.parse(readFileSync(listFile(), 'utf8'));
+  writeFileSync(listFile(), JSON.stringify(rules));
+  const old = new AllowList(listFile());
+  assert.ok(old.covers(permission));
+  assert.equal(old.auto, false);
 });
 
 test('always is refused where it was not offered', async () => {

@@ -7,17 +7,28 @@ import type { Permission, RuleKey } from './permission.ts';
 type Rule = AllowedAction & { key: RuleKey };
 
 /**
- * What the person allowed from now on. The file is read once at start and never again, so a change
+ * What the person allowed from now on, and whether everything but risky commands is approved. The file is read once at start and never again, so a change
  * made to it while E.D.I.T.H. runs has no effect.
  */
 export class AllowList {
   readonly file: string;
   #rules: Rule[];
+  #auto: boolean;
   #listeners = new Set<() => void>();
 
   constructor(file: string) {
     this.file = file;
-    this.#rules = load(file);
+    ({ rules: this.#rules, auto: this.#auto } = load(file));
+  }
+
+  get auto(): boolean {
+    return this.#auto;
+  }
+
+  setAuto(on: boolean): void {
+    if (on === this.#auto) return;
+    this.#auto = on;
+    this.#changed();
   }
 
   list(): AllowedAction[] {
@@ -53,7 +64,7 @@ export class AllowList {
     try {
       mkdirSync(path.dirname(this.file), { recursive: true });
       // Written next to it and moved, so that a crash never leaves half a file.
-      writeFileSync(`${this.file}.new`, JSON.stringify(this.#rules, null, 2), { mode: 0o600 });
+      writeFileSync(`${this.file}.new`, JSON.stringify({ auto: this.#auto, rules: this.#rules }, null, 2), { mode: 0o600 });
       renameSync(`${this.file}.new`, this.file);
     } catch (error) {
       console.error(`[gate] could not save ${this.file}. The list is kept until the server stops.`, error);
@@ -72,21 +83,23 @@ function sameKey(a: RuleKey, b: RuleKey): boolean {
   return sameTarget(a, b) && files.length === Object.keys(two).length && files.every((file) => one[file] === two[file]);
 }
 
-function load(file: string): Rule[] {
+function load(file: string): { rules: Rule[]; auto: boolean } {
   let raw: string;
   try {
     raw = readFileSync(file, 'utf8');
   } catch {
-    return [];
+    return { rules: [], auto: false };
   }
   try {
-    const rules: unknown = JSON.parse(raw);
-    if (Array.isArray(rules)) return rules.filter(isRule);
+    const saved: unknown = JSON.parse(raw);
+    // The first version saved only the rules.
+    const { rules, auto } = Array.isArray(saved) ? { rules: saved, auto: false } : (saved as Record<string, unknown>);
+    if (Array.isArray(rules)) return { rules: rules.filter(isRule), auto: auto === true };
   } catch {
     // Reported below.
   }
   console.error(`[gate] ${file} is damaged, so nothing in it is allowed.`);
-  return [];
+  return { rules: [], auto: false };
 }
 
 function isRule(value: unknown): value is Rule {

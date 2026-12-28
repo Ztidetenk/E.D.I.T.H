@@ -50,6 +50,14 @@ export type GateServerMessage =
 export interface GateAllowedMessage {
   type: 'gate.allowed';
   allowed: AllowedAction[];
+  /** Permission questions are approved without asking. Risky commands still wait. */
+  auto: boolean;
+}
+
+/** HUD to server: turn auto-approve on or off. */
+export interface GateAutoMessage {
+  type: 'gate.auto';
+  on: boolean;
 }
 
 /** HUD to server: take an "always allow" back. */

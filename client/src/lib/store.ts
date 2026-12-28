@@ -61,6 +61,8 @@ export interface HudState {
   gate: string | null;
   /** What the operator allowed from now on. Empty until the server sends the list. */
   allowed: AllowedAction[];
+  /** Auto-approve is on, so only risky commands ask. */
+  autoApprove: boolean;
   /** The model tier picked by hand. null lets the server choose for each command. */
   pick: Tier | null;
   /** In automatic routing, lets Haiku decide when the wording is unclear. */
@@ -126,6 +128,7 @@ let state: HudState = {
   speaking: false,
   gate: null,
   allowed: [],
+  autoApprove: false,
   pick: isTier(savedPick) ? savedPick : null,
   classify: saved("edith.classify") === "on",
   route: null,
