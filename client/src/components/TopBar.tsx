@@ -17,8 +17,8 @@ const PILL_COLOR: Record<Pill, string> = {
 
 const MODES: { id: Mode; label: string; icon: typeof Globe2; ready: boolean }[] = [
   { id: "orbital", label: "ORBITAL HUD", icon: Globe2, ready: true },
-  { id: "ar", label: "AR VISION", icon: ScanFace, ready: false },
-  { id: "screen", label: "SCREEN INTEL", icon: MonitorUp, ready: false },
+  { id: "ar", label: "AR VISION", icon: ScanFace, ready: true },
+  { id: "screen", label: "SCREEN INTEL", icon: MonitorUp, ready: true },
 ];
 
 function Reading({ label, value, title }: { label: string; value: number | null | undefined; title?: string }) {

@@ -4,6 +4,7 @@ import { gateVoiceLink } from "../gate";
 import { onServerMessage, submitCommand } from "../lib/link";
 import { hudLine } from "../lib/speech";
 import { reticle, setCommand, setHud } from "../lib/store";
+import { isScan, scan } from "../vision";
 import { onSpeakingChange, speak, stopSpeaking } from "./speech";
 import { useVoice } from "./useVoice";
 
@@ -29,6 +30,12 @@ export function useVoiceLink() {
   const [spoken, setSpoken] = useSaved("edith.voice.spoken", true);
   const voice = useVoice({
     onCommand: (text) => {
+      if (isScan(text)) {
+        // Goes out at once: it only looks, and what it looks at changes.
+        const problem = scan();
+        if (problem) void speak(problem);
+        return;
+      }
       setCommand(text);
       // Stays in the bar when it cannot be sent yet.
       if (autoSend) submitCommand(text);

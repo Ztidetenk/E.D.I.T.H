@@ -39,6 +39,20 @@ Say "EDITH" and a command, or hold Alt+Space or the "Hold to talk" button. The c
 
 Windows can keep Alt+Space for its own window menu. If so, use the button.
 
+## AR Vision and Screen Intel
+
+AR Vision shows your camera behind the HUD and marks faces and objects. Screen Intel shows a screen or window you pick. The camera or sharing stops when you leave the mode.
+
+Tracking runs in the page. The first use downloads two MediaPipe models (5 MB) from Google and keeps them, so it works offline afterwards. The tags show measured values, except lines marked `SIM`, which are decorative.
+
+Pictures stay in the page. One frame, at most 1280 pixels wide, goes to Claude Code only when you:
+
+- press SCAN TARGET or SCAN SCREEN, or say "EDITH, scan this";
+- turn on "Attach vision frame", which counts for one command;
+- send a command that asks for it, such as "look at my screen and fix this", while the picture is live.
+
+`@mediapipe/tasks-vision` is pinned to 0.10.35. From 1.0.0 on it sends usage metrics to Google and has no switch for that. The runtime is served from the installed package, not from the CDN in the spec.
+
 ## Login rules
 
 - `--bare` is never passed, because bare mode ignores the subscription login. Anthropic says it will become the default for `claude -p`. If the installed CLI lists a `--no-bare` flag, the server uses it. That flag name is a guess, since no opt-out is documented yet. Otherwise a rejected login is reported as `bare_mode`.
