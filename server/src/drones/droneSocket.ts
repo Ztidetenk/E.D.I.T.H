@@ -35,11 +35,9 @@ export function connectDrones(
       }
       try {
         switch (m.type) {
-          case "drone.deploy": {
-            const drone = manager.deploy(m.kind, m);
-            send({ type: "drone.deployed", id: drone.id });
+          case "drone.deploy":
+            manager.deploy(m.kind, m).then((drone) => send({ type: "drone.deployed", id: drone.id }), fail);
             break;
-          }
           case "drone.attach": {
             const replay = manager.replay(m.id);
             attached.add(m.id);

@@ -35,8 +35,10 @@ export interface DroneManagerOptions {
   childEnv: (extra?: NodeJS.ProcessEnv) => Record<string, string>;
   launch: (kind: DroneKind, env: NodeJS.ProcessEnv) => LaunchCommand;
   defaultCwd: string;
-  /** Extra arguments and variables for each drone. The confirmation gate adds its settings here. */
-  extras?: (kind: DroneKind) => { args?: string[]; env?: NodeJS.ProcessEnv };
+  /** Runs before a drone starts, and throws a readable error when it must not. */
+  prepare?: (kind: DroneKind) => Promise<void>;
+  /** What to add for one process. The confirmation gate comes in here. `label` is "DRONE-01". */
+  extras?: (kind: DroneKind, label: string) => { args?: string[]; env?: NodeJS.ProcessEnv; onExit?: () => void };
   maxDrones?: number;
 }
 
@@ -48,6 +50,7 @@ export class DroneManager extends EventEmitter<{ message: [DroneServerMessage] }
   private readonly drones = new Map<string, Drone>();
   private readonly options: DroneManagerOptions;
   private nextNumber = 1;
+  private standDowns = 0;
 
   constructor(options: DroneManagerOptions) {
     super();
@@ -61,27 +64,41 @@ export class DroneManager extends EventEmitter<{ message: [DroneServerMessage] }
     }));
   }
 
-  deploy(kind: DroneKind, opts: { cwd?: string; cols?: number; rows?: number } = {}): DroneInfo {
+  async deploy(kind: DroneKind, opts: { cwd?: string; cols?: number; rows?: number } = {}): Promise<DroneInfo> {
+    const before = this.standDowns;
+    await this.options.prepare?.(kind);
+    // A drone that was still being prepared must not appear after the kill switch.
+    if (before !== this.standDowns) throw new Error("Deployment cancelled: the drones were stood down.");
+    return this.launch(kind, opts);
+  }
+
+  private launch(kind: DroneKind, opts: { cwd?: string; cols?: number; rows?: number }): DroneInfo {
     const live = [...this.drones.values()].filter((d) => d.status !== "offline").length;
     const max = this.options.maxDrones ?? 8;
     if (live >= max) throw new Error(`${max} drones are already deployed. Stop one first.`);
 
     const cwd = resolveCwd(opts.cwd, this.options.defaultCwd);
-    const extras = this.options.extras?.(kind) ?? {};
+    const number = String(this.nextNumber++).padStart(2, "0");
+    const extras = this.options.extras?.(kind, `DRONE-${number}`) ?? {};
     const env = this.options.childEnv({ ...extras.env, TERM: "xterm-256color", COLORTERM: "truecolor" });
     const command = this.options.launch(kind, env);
     const args = [...command.args, ...(extras.args ?? [])];
     // Claude's bare mode ignores the claude.ai login, so it must never be switched on from here.
     if (args.includes("--bare")) throw new Error("--bare is not allowed.");
-    const pty = spawn(command.file, args, {
-      name: "xterm-256color",
-      cols: opts.cols ?? 100,
-      rows: opts.rows ?? 30,
-      cwd,
-      env,
-    });
+    let pty: IPty;
+    try {
+      pty = spawn(command.file, args, {
+        name: "xterm-256color",
+        cols: opts.cols ?? 100,
+        rows: opts.rows ?? 30,
+        cwd,
+        env,
+      });
+    } catch (error) {
+      extras.onExit?.();
+      throw error;
+    }
 
-    const number = String(this.nextNumber++).padStart(2, "0");
     let markExited!: () => void;
     const drone: Drone = {
       id: `drone-${number}`,
@@ -104,6 +121,7 @@ export class DroneManager extends EventEmitter<{ message: [DroneServerMessage] }
       clearTimeout(drone.idleTimer);
       drone.status = "offline";
       drone.exitCode = exitCode;
+      extras.onExit?.();
       markExited();
       this.publishList();
     });
@@ -146,6 +164,7 @@ export class DroneManager extends EventEmitter<{ message: [DroneServerMessage] }
 
   /** The kill switch. It only knows the drones in this map, so nothing else on the machine is stopped. */
   async standDown(): Promise<{ stopped: number; failed: number }> {
+    this.standDowns++;
     const live = [...this.drones.values()].filter((d) => d.status !== "offline");
     const results = await Promise.all(live.map((d) => this.stop(d.id)));
     const stopped = results.filter(Boolean).length;

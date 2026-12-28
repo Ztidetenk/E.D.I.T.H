@@ -3,5 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "exports": { "./protocol": "./protocol.ts", "./drones": "./drones.ts" }
+  "exports": {
+    "./protocol": "./protocol.ts",
+    "./gate": "./gate.ts",
+    "./drones": "./drones.ts"
+  }
 }

@@ -1,0 +1,49 @@
+import type { ServerModule } from '../modules.ts';
+import { ClaudeHookBridge, HOOK_PATH } from './claudeHook.ts';
+import { ConfirmationGate } from './confirmationGate.ts';
+
+/** One gate for the whole server, so that protocols and drones share the HUD's queue. */
+export const gate = new ConfirmationGate();
+
+let bridge: ClaudeHookBridge | null = null;
+
+/** The bridge drones use to launch interactive `claude`. Available once the server is set up. */
+export function gateBridge(): ClaudeHookBridge {
+  if (!bridge) throw new Error('The confirmation gate is not running.');
+  return bridge;
+}
+
+export const gateModule: ServerModule = ({ app, hub, brain, config }) => {
+  const active = new ClaudeHookBridge(gate, () => `http://127.0.0.1:${config.port}`);
+  bridge = active;
+
+  // Claude calls this, not the HUD, so it carries its own secret for each launch.
+  app.post(HOOK_PATH, active.handle);
+
+  brain.extendLaunch(({ cliVersion }) => {
+    const launch = active.launch('hud', cliVersion);
+    return {
+      args: launch.args,
+      env: launch.env,
+      verify: () =>
+        launch.isArmed()
+          ? null
+          : 'Stopped: Claude Code did not load the confirmation gate, so risky commands could have run without asking.',
+      onExit: launch.dispose,
+    };
+  });
+
+  const unsubscribe = gate.subscribe((message) => hub.broadcast(message));
+  hub.onConnect((client) => client.send(gate.snapshot()));
+  hub.handle('gate', (message) => {
+    // An answer can lose a race with a timeout. The HUD already got gate.resolved for that.
+    gate.handleMessage(message);
+  });
+
+  return () => {
+    gate.abortAll();
+    unsubscribe();
+    active.close();
+    if (bridge === active) bridge = null;
+  };
+};

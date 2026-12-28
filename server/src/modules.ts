@@ -3,12 +3,15 @@ import type { Access } from "./access.ts";
 import type { Config } from "./config.ts";
 import { drones } from "./drones/index.ts";
 import type { EdithBrain } from "./edithBrain.ts";
+import { gateModule } from "./gate/module.ts";
 import type { Hub } from "./hub.ts";
+import type { LinkMonitor } from "./linkMonitor.ts";
 
 export interface ServerContext {
   app: Express;
   hub: Hub;
   brain: EdithBrain;
+  link: LinkMonitor;
   access: Access;
   config: Config;
 }
@@ -17,4 +20,5 @@ export interface ServerContext {
 export type ServerModule = (context: ServerContext) => void | (() => void);
 
 /** Features on top of the core. Each lives in its own folder and adds one line here. */
-export const modules: ServerModule[] = [drones];
+// The gate comes first, because drones start claude through it.
+export const modules: ServerModule[] = [gateModule, drones];

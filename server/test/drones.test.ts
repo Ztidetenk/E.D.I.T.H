@@ -1,6 +1,6 @@
 import { spawn as spawnProcess } from "node:child_process";
 import os from "node:os";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { childEnv } from "../src/childEnv.ts";
 import { DroneManager } from "../src/drones/droneManager.ts";
 import { connectDrones } from "../src/drones/droneSocket.ts";
@@ -46,8 +46,8 @@ const printed = (m: DroneManager, id: string, re: RegExp) => until(() => re.exec
 describe.runIf(posix)("drone sessions", () => {
   it("runs two drones side by side, each with its own input and output", async () => {
     const m = manager();
-    const a = m.deploy("shell");
-    const b = m.deploy("claude");
+    const a = await m.deploy("shell");
+    const b = await m.deploy("claude");
     expect([a.name, b.name]).toEqual(["DRONE-01 // SHELL", "DRONE-02 // CLAUDE CODE"]);
     m.write(a.id, "echo from-$((1+1))-a\n");
     m.write(b.id, "echo from-$((2+2))-b\n");
@@ -62,7 +62,7 @@ describe.runIf(posix)("drone sessions", () => {
       const m = manager();
       const pids: number[] = [];
       for (const kind of ["shell", "claude"] as const) {
-        const d = m.deploy(kind);
+        const d = await m.deploy(kind);
         // One child that ignores the hangup, so the forced stop is exercised too.
         m.write(d.id, "(trap '' HUP; exec sleep 300) & echo pid=$!.\n");
         pids.push(Number((await printed(m, d.id, /pid=(\d+)\./))[1]));
@@ -81,7 +81,7 @@ describe.runIf(posix)("drone sessions", () => {
     const m = manager();
     const first = connectDrones(m, () => undefined);
     first.handle({ type: "drone.deploy", kind: "shell" });
-    const id = m.list()[0]!.id;
+    const { id } = await until(() => m.list()[0]);
     m.write(id, "echo kept-$((3+3))\n");
     await printed(m, id, /kept-6/);
     first.close();
@@ -93,18 +93,59 @@ describe.runIf(posix)("drone sessions", () => {
     expect(got.find((x) => x.type === "drone.replay")).toMatchObject({ data: expect.stringContaining("kept-6") });
   });
 
-  it("passes the gate's arguments and refuses --bare", () => {
-    const m = manager({ extras: () => ({ args: ["--bare"] }) });
-    expect(() => m.deploy("claude")).toThrow("--bare");
+  it("passes the gate's arguments, and tells it when the process ends", async () => {
+    const onExit = vi.fn();
+    const m = manager({ extras: (_kind, label) => ({ args: ["-c", 'echo "$GATE"; sleep 300'], env: { GATE: label }, onExit }) });
+    const d = await m.deploy("claude");
+    await printed(m, d.id, /DRONE-01/);
+    expect(onExit).not.toHaveBeenCalled();
+    await m.stop(d.id);
+    expect(onExit).toHaveBeenCalledOnce();
   });
 
-  it("reports a missing folder instead of starting elsewhere", () => {
-    expect(() => manager().deploy("shell", { cwd: "/no/such/folder" })).toThrow("Folder not found");
+  it("refuses --bare", async () => {
+    const m = manager({ extras: () => ({ args: ["--bare"] }) });
+    await expect(m.deploy("claude")).rejects.toThrow("--bare");
+  });
+
+  it("does not start a drone that was still being prepared when the kill switch was used", async () => {
+    let go!: () => void;
+    const m = manager({ prepare: () => new Promise((r) => (go = r)) });
+    const deployed = m.deploy("claude");
+    await m.standDown();
+    go();
+    await expect(deployed).rejects.toThrow("stood down");
+    expect(m.list()).toEqual([]);
+  });
+
+  it("reports a missing folder instead of starting elsewhere", async () => {
+    await expect(manager().deploy("shell", { cwd: "/no/such/folder" })).rejects.toThrow("Folder not found");
   });
 
   it("explains a missing claude command", () => {
     expect(() => launchCommand("claude", { PATH: "/nowhere" })).toThrow("Install Claude Code");
   });
+});
+
+describe.runIf(!posix)("drone sessions on Windows", () => {
+  it("runs two PowerShell drones, and the kill switch stops both with their children only", async () => {
+    const outside = spawnProcess("ping", ["-n", "300", "127.0.0.1"], { stdio: "ignore" });
+    try {
+      const m = manager({ launch: (_kind, env) => launchCommand("shell", env) });
+      const drones = [await m.deploy("shell"), await m.deploy("shell")];
+      const pids: number[] = [];
+      for (const d of drones) {
+        m.write(d.id, "$p = Start-Process ping -ArgumentList '-n 300 127.0.0.1' -NoNewWindow -PassThru; \"pid=$($p.Id).\"\r");
+        pids.push(Number((await until(() => /pid=(\d+)\./.exec(m.replay(d.id).data), 45_000))[1]));
+      }
+      expect(pids.every(alive)).toBe(true);
+      expect(await m.standDown()).toEqual({ stopped: 2, failed: 0 });
+      await until(() => !pids.some(alive), 10_000);
+      expect(alive(outside.pid!)).toBe(true);
+    } finally {
+      outside.kill();
+    }
+  }, 120_000);
 });
 
 describe("messages and process lists", () => {
