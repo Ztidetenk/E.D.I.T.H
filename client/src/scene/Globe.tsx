@@ -163,8 +163,10 @@ function start(host: HTMLElement): () => void {
     const swell = still.matches ? 0 : level * 0.12 + reticle.pulse * 0.035;
     inner.scale.setScalar(1 + swell);
     bezel.scale.setScalar(1 + swell * 0.6);
-    const glow = (dormant ? 0.8 : 0.88) + reticle.pulse * 0.35 + level * 0.3;
-    for (const { mat, base } of materials) mat.opacity = Math.min(1, base * glow);
+    const alarm = hud.gate && !still.matches ? 0.75 + 0.35 * Math.sin(now / 160) : 1;
+    const talk = pill === "SPEAKING" && !still.matches ? 0.25 + 0.25 * Math.sin(now / 90) : 0;
+    const glow = (dormant ? 0.8 : 0.88) + reticle.pulse * 0.35 + level * 0.3 + talk * 0.4;
+    for (const { mat, base } of materials) mat.opacity = Math.min(1, base * glow * alarm);
 
     renderer.render(scene, camera);
   });

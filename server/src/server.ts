@@ -14,6 +14,7 @@ import { EdithBrain } from "./edithBrain.ts";
 import { Hub, type Message } from "./hub.ts";
 import { LinkMonitor } from "./linkMonitor.ts";
 import type { ServerModule } from "./modules.ts";
+import { pruneFrames } from "./visionFrames.ts";
 
 export interface RunningServer {
   close(): Promise<void>;
@@ -66,12 +67,16 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
     http.listen(config.port, "127.0.0.1", resolve);
   });
   void link.refresh();
+  pruneFrames();
+  const pruning = setInterval(pruneFrames, 60_000);
+  pruning.unref();
 
   return {
     close: async () => {
       for (const cleanup of cleanups) cleanup?.();
       brain.stop();
       link.stop();
+      clearInterval(pruning);
       hub.close();
       await new Promise((resolve) => http.close(resolve));
     },

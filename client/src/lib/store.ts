@@ -14,6 +14,8 @@ export interface Exchange {
   hud: string | null;
   status: "running" | "done" | "error" | "cancelled";
   error?: string;
+  /** Tool calls refused because nobody could approve them. */
+  denied?: { name: string; target: string }[];
   startedAt: number;
 }
 
@@ -29,7 +31,10 @@ export interface HudState {
   mode: Mode;
   drawer: Drawer;
   activeDroneId: string | null;
+  /** Glass tint in Orbital mode. */
   opacity: number;
+  /** Glass tint over camera and screen video. Clear unless the slider says otherwise. */
+  videoOpacity: number;
   link: LinkState;
   /** Whether Claude Code can take commands. null until the server says. */
   status: LinkStatus | null;
@@ -43,18 +48,21 @@ export interface HudState {
   activeTools: number;
   feed: FeedItem[];
   listening: boolean;
+  /** True while E.D.I.T.H. talks. Set by the voice module. */
+  speaking: boolean;
   /** Set to an action's name to lock the reticle crimson. */
   gate: string | null;
 }
 
-const OPACITY_KEY = "edith.opacity";
+const OPACITY_KEYS = { opacity: "edith.opacity", videoOpacity: "edith.videoOpacity" };
 
-function savedOpacity(): number {
+function savedOpacity(field: keyof typeof OPACITY_KEYS, fallback: number): number {
   try {
-    const n = Number(localStorage.getItem(OPACITY_KEY));
-    return n >= 0.2 && n <= 1 ? n : 0.72;
+    const saved = localStorage.getItem(OPACITY_KEYS[field]);
+    const n = Number(saved);
+    return saved !== null && n >= 0 && n <= 1 ? n : fallback;
   } catch {
-    return 0.72;
+    return fallback;
   }
 }
 
@@ -62,7 +70,8 @@ let state: HudState = {
   mode: "orbital",
   drawer: null,
   activeDroneId: null,
-  opacity: savedOpacity(),
+  opacity: savedOpacity("opacity", 0.72),
+  videoOpacity: savedOpacity("videoOpacity", 0),
   link: "connecting",
   status: null,
   operator: "Operator",
@@ -74,6 +83,7 @@ let state: HudState = {
   activeTools: 0,
   feed: [],
   listening: false,
+  speaking: false,
   gate: null,
 };
 
@@ -112,10 +122,14 @@ export function patchExchange(id: string, patch: (e: Exchange) => Partial<Exchan
   setHud({ exchanges: state.exchanges.map((e) => (e.id === id ? { ...e, ...patch(e) } : e)) });
 }
 
-export function setOpacity(opacity: number) {
-  setHud({ opacity });
+export const glassOpacity = (s: HudState) => (s.mode === "orbital" ? s.opacity : s.videoOpacity);
+
+/** Sets the glass tint for the kind of mode that is showing. */
+export function setOpacity(value: number) {
+  const field = state.mode === "orbital" ? "opacity" : "videoOpacity";
+  setHud({ [field]: value });
   try {
-    localStorage.setItem(OPACITY_KEY, String(opacity));
+    localStorage.setItem(OPACITY_KEYS[field], String(value));
   } catch {
     // Storage can be blocked; the slider still works for this visit.
   }
@@ -135,12 +149,15 @@ export const runningExchange = (s: HudState) => s.exchanges.find((e) => e.status
 export const isRunning = (s: HudState) => runningExchange(s) !== undefined;
 export const canCommand = (s: HudState) => s.link === "open" && s.status?.state === "ready" && !isRunning(s);
 
-export type Pill = "CONNECTING" | "OFFLINE" | "ONLINE" | "LISTENING" | "ANALYZING" | "EXECUTING";
+export type Pill = "CONNECTING" | "OFFLINE" | "ONLINE" | "LISTENING" | "ANALYZING" | "EXECUTING" | "SPEAKING" | "ERROR";
 export function pillOf(s: HudState): Pill {
   if (s.link === "connecting") return "CONNECTING";
   if (s.link === "closed") return "OFFLINE";
   if (isRunning(s)) return s.activeTools > 0 ? "EXECUTING" : "ANALYZING";
   if (!s.status) return "CONNECTING";
   if (s.status.state !== "ready") return "OFFLINE";
-  return s.listening ? "LISTENING" : "ONLINE";
+  if (s.speaking) return "SPEAKING";
+  if (s.listening) return "LISTENING";
+  // The last command failed. Clears when the next one starts.
+  return s.exchanges.at(-1)?.status === "error" ? "ERROR" : "ONLINE";
 }

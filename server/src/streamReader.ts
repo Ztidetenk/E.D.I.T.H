@@ -8,12 +8,18 @@ export class StreamReader {
   /** The key source from system/init, when it is not the claude.ai login. */
   foreignCredential: string | null = null;
   loginRejected = false;
+  #toolsRunning = new Set<string>();
   #requestId: string;
   #sessionId = "";
   #answers: string[] = [];
 
   constructor(requestId: string) {
     this.#requestId = requestId;
+  }
+
+  /** Silence is normal now: a tool runs, or the answer is in and background work is finishing. */
+  get isWorking(): boolean {
+    return this.#toolsRunning.size > 0 || this.result !== null;
   }
 
   read(line: string): BrainEvent[] {
@@ -69,6 +75,7 @@ export class StreamReader {
       if (!Array.isArray(content)) return [];
       return content.filter(isObject).flatMap((block): BrainEvent[] => {
         if (message.type === "assistant" && block.type === "tool_use") {
+          this.#toolsRunning.add(string(block.id));
           return [
             {
               type: "brain.tool",
@@ -80,6 +87,7 @@ export class StreamReader {
           ];
         }
         if (message.type === "user" && block.type === "tool_result") {
+          this.#toolsRunning.delete(string(block.tool_use_id));
           return [
             {
               type: "brain.toolResult",
@@ -110,6 +118,11 @@ export class StreamReader {
           requestId,
           sessionId: string(message.session_id) || this.#sessionId,
           ...answer,
+          denied: Array.isArray(message.permission_denials)
+            ? message.permission_denials
+                .filter(isObject)
+                .map((denial) => ({ name: string(denial.tool_name), target: toolTarget(denial.tool_input) }))
+            : [],
           durationMs: Number(message.duration_ms) || 0,
         },
       };
