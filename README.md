@@ -13,10 +13,24 @@ npm run dev
 
 Then open http://127.0.0.1:5173. To change your operator name, working folder or ports, copy `.env.example` to `.env`.
 
+### Launcher for the Windows taskbar
+
+```
+npm run launcher
+```
+
+This builds an app that needs no terminal: open it, and it starts E.D.I.T.H. and shows the HUD in Chrome. Windows does not let a program pin itself, so do that once: right-click its icon on the taskbar and choose **Pin to taskbar**. It is also in the Start menu.
+
+- It installs new packages when `package-lock.json` changed, and shows why a start failed.
+- E.D.I.T.H. keeps running when you close the launcher. **Stop** ends her and her drones. It leaves alone what you started in a terminal.
+- Run `npm run launcher` again when `launcher/` changed. The pin stays.
+- It uses the C# compiler and the window system that are part of Windows, so there is nothing to download. The log is `%LOCALAPPDATA%\E.D.I.T.H\launcher.log`.
+
 ## How it is laid out
 
 - `client/`: the HUD page.
 - `server/`: listens on 127.0.0.1 only, runs `claude -p` and relays its events over `/ws`.
+- `launcher/`: the Windows launcher.
 - `shared/protocol.ts`: every message on that socket.
 
 New server features go in their own folder and add one line to `server/src/modules.ts`.
