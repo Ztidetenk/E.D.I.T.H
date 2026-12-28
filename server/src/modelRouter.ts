@@ -55,6 +55,20 @@ const LOOKUP =
 const RESEARCH =
   /\b(?:latest|newest|summari[sz]e|summary|research|explain|compare|comparison|recommend|recommendations?|pros and cons|advice|advise|difference between|how (?:does|do) .{1,60} work|should i)\b/;
 
+/** Facts that change by the day, so an answer from memory would be out of date. */
+const LIVE = new RegExp(
+  [
+    "\\b(?:standings|league table|fixtures?|line-?ups?|kick-?off|scores?|scoreboard|box office)\\b",
+    "\\b(?:la ?liga|premier league|champions league|europa league|serie a|bundesliga|ligue 1|world cup|ipl|nba|nfl|mlb|nhl|formula (?:1|one)|f1)\\b",
+    "\\b(?:match|game|race|election) results?\\b",
+    "\\bwho(?:'s|s| is) (?:winning|leading|(?:the )?(?:current )?(?:president|prime minister|ceo|champions?))\\b",
+    "\\bdid .{1,40} (?:win|lose)\\b",
+    "\\b(?:prices?|exchange rates?|stocks?|shares|bitcoin|btc|ethereum)\\b",
+    "\\bhow much (?:is|are|does|do)\\b.{1,60}\\b(?:cost|worth)\\b",
+    "\\b(?:dollars?|euros?|rupees?|yen|usd|eur|gbp|inr|jpy)\\b.{1,40}\\b(?:dollars?|euros?|rupees?|yen|usd|eur|gbp|inr|jpy)\\b",
+  ].join("|"),
+);
+
 const VAULT = /\b(?:directives?|schedule|vault|checklist|to-?dos?|to do list)\b/;
 const FOLLOW_UP =
   /^(?:yes|yeah|yep|ok|okay|sure|no|do (?:it|that|so)|go (?:on|ahead)|carry on|continue|proceed|keep going|try again|again|undo|same|now|also|and|then|next)\b/;
@@ -78,7 +92,8 @@ const CODE_BLOCK = /```|`[^`\n]+[(){};=<>][^`\n]*`/;
  *  7. a web search, unless it is about own code      -> SEARCH
  *  8. a definition                                   -> FAST
  *  9. any other coding word                          -> HEAVY
- * 10. explaining, comparing, summing up, "latest"    -> SEARCH
+ * 10. standings, scores, prices and other live facts,
+ *     explaining, comparing, summing up, "latest"    -> SEARCH
  * 11. "go on" and the like in a continued session    -> as before
  * 12. anything else that is short                    -> FAST
  */
@@ -98,13 +113,14 @@ export function route({ text, pick, hasFrame, continues }: RouteRequest): RouteD
   const short = said.split(" ").length < SHORT;
   const ordered = ORDER.test(said);
 
-  if (short && !ordered && VAULT.test(said) && !PATH.test(plain)) return decide("FAST", "Quick vault check");
+  if (short && !ordered && VAULT.test(said) && !LIVE.test(said) && !PATH.test(plain)) return decide("FAST", "Quick vault check");
   if (CODE_BLOCK.test(text)) return decide("HEAVY", "Contains code");
   if (EXTENSION.test(plain) || PATH.test(plain)) return decide("HEAVY", "Mentions a file");
   if (ordered) return decide("HEAVY", "Coding or building task");
   if (LOOKUP.test(said) && !LOCAL.test(said)) return decide("SEARCH", "Web lookup");
   if (short && DEFINITION.test(said)) return decide("FAST", "Quick definition");
   if (CODING.test(said)) return decide("HEAVY", "Coding or building task");
+  if (LIVE.test(said) && !LOCAL.test(said)) return decide("SEARCH", "Live facts");
   if (RESEARCH.test(said)) return decide("SEARCH", "Research or explanation");
   if (short && continues && FOLLOW_UP.test(said)) return decide(continues, "Continues the last command");
   if (short) return decide("FAST", "Short question");

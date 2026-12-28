@@ -1,4 +1,4 @@
-import { hudLine, unspokenLine } from "../lib/speech";
+import { hudLine, spokenLine, unspokenLine } from "../lib/speech";
 
 /** An opening paragraph that is finished. Headings, tables, code and tags are not for speaking. */
 const OPENING = /^\s*([^\s<|#`][^\n|]*[.!?:])[*_]*\s*\n/;
@@ -26,7 +26,7 @@ export class ReplyVoice {
       case "brain.hud":
         this.#hud = String(m.hud);
         this.#opened = false;
-        return hudLine(this.#hud);
+        return spokenLine({ hud: this.#hud });
       case "brain.delta": {
         if (this.#opened || typeof m.text !== "string") return null;
         this.#text += m.text;

@@ -12,6 +12,8 @@ import { type RunningServer, startServer } from "../src/server.ts";
 const fake = fileURLToPath(new URL("./fixtures/fake-claude.js", import.meta.url));
 const port = 18789;
 const clientPort = 15175;
+/** How long to wait for a message. PowerShell alone can take over 8 seconds to start on a busy Windows machine. */
+const PATIENCE = 25_000;
 
 const parse = (...protocols: object[]) => parseProtocols(JSON.stringify({ protocols }));
 const basic = { id: "A", name: "Alpha", steps: [{ command: "echo hi" }] };
@@ -76,7 +78,7 @@ async function start(protocols: object[], scenario = "ok") {
     send: (message: object) => ws.send(JSON.stringify(message)),
     trigger: (id: string) => ws.send(JSON.stringify({ type: "protocol.trigger", id })),
     async next(type: string): Promise<Any> {
-      await expect.poll(() => received.some((m) => m.type === type), { timeout: 8000 }).toBe(true);
+      await expect.poll(() => received.some((m) => m.type === type), { timeout: PATIENCE }).toBe(true);
       return received.splice(received.findIndex((m) => m.type === type), 1)[0]!;
     },
   };
@@ -103,7 +105,7 @@ test("runs commands in the working folder without credentials, and stops at the 
   expect(result.text).toContain(`${path.basename(dir)} undefined`);
   expect(result.text).toContain("broken");
   expect(existsSync(path.join(dir, "late"))).toBe(false);
-}, 20_000);
+}, 90_000);
 
 test("asks first when marked, and again for a risky command inside", async () => {
   const file = path.join(dir, "precious");
@@ -130,7 +132,7 @@ test("asks first when marked, and again for a risky command inside", async () =>
   await answer("confirm");
   expect((await hud.next("protocol.finished")).outcome).toBe("done");
   expect(existsSync(file)).toBe(false);
-}, 20_000);
+}, 90_000);
 
 test("obeys a confirmation flag that was added a moment ago", async () => {
   const hud = await start([basic]);
@@ -151,7 +153,7 @@ test("runs one protocol at a time and stops a running one", async () => {
   expect(await hud.next("protocol.finished")).toMatchObject({ id: "A", outcome: "done" });
   hud.trigger("NOPE");
   expect((await hud.next("protocol.refused")).message).toContain("no working protocol called NOPE");
-}, 20_000);
+}, 90_000);
 
 test("hands a prompt to E.D.I.T.H. and refuses a second one while she works", async () => {
   const hud = await start([{ id: "AUDIT", name: "Audit", steps: [{ prompt: "check it" }] }], "hang");
@@ -176,4 +178,4 @@ test("deploys drones and reports the system", async () => {
   const { hud: spoken, text } = await hud.next("protocol.finished");
   expect(spoken).toContain("2 drones active, 1 directive open.");
   expect(text).toContain("| Directives | 1 open of 2 |");
-}, 20_000);
+}, 90_000);

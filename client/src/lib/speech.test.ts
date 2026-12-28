@@ -1,11 +1,9 @@
 import { expect, test } from "vitest";
-import { hudLine, stripHudTags, unspokenLine } from "./speech";
+import { hudLine, spokenLine, stripHudTags, unspokenLine } from "./speech";
 
-test("prefers the <hud> tag", () => {
-  expect(hudLine("Long text.\n<hud>Scan complete.</hud>")).toBe("Scan complete.");
-});
-test("caps at two sentences", () => {
-  expect(hudLine("One. Two. Three.")).toBe("One. Two.");
+test("prefers the summary, and gives it more room than an opening", () => {
+  expect(spokenLine({ hud: "One. Two. Three. Four. Five.", text: "Long text." })).toBe("One. Two. Three. Four.");
+  expect(spokenLine({ hud: null, text: "One. Two. Three." })).toBe("One. Two.");
 });
 test("keeps file names whole and drops code and markdown", () => {
   expect(hudLine("## Fixed **app.ts** now.\n```js\nx. Y\n```\nDone.")).toBe("Fixed app.ts now. Done.");
