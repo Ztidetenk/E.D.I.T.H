@@ -123,6 +123,22 @@ test("rejects a session id that is really an option", async () => {
   expect((await hud.until(is("brain.error"))).code).toBe("bad_request");
 });
 
+test("sends a vision frame with the prompt", async () => {
+  const hud = await start();
+  const frame = { mediaType: "image/jpeg", data: "aGVsbG8=" };
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "look at this", frame });
+  expect((await hud.until(is("brain.result"))).text).toBe("You said [image/jpeg] look at this");
+});
+
+test("refuses a frame that is not an image in base64", async () => {
+  const hud = await start();
+  for (const frame of [{ mediaType: "text/html", data: "aGk=" }, { mediaType: "image/png", data: "data:image/png;base64,aGk=" }]) {
+    hud.received.length = 0;
+    hud.send({ type: "brain.prompt", requestId: "r1", text: "hi", frame });
+    expect((await hud.until(is("error"))).message).toContain("vision frame");
+  }
+});
+
 test("reports a logged-out CLI and refuses prompts", async () => {
   const hud = await start("logged-out");
   const { status } = await hud.until(

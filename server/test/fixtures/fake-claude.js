@@ -15,7 +15,9 @@ if (args[0] === "--version") {
   print({ loggedIn, authMethod: loggedIn ? "claude.ai" : "none", apiProvider: "firstParty" });
   process.exitCode = loggedIn ? 0 : 1;
 } else {
-  const prompt = readFileSync(0, "utf8");
+  const input = readFileSync(0, "utf8");
+  const content = args.includes("--input-format") ? JSON.parse(input).message.content : null;
+  const prompt = content ? content.map((block) => block.text ?? `[${block.source.media_type}]`).join(" ") : input;
   if (process.env.FAKE_CLAUDE_LOG) {
     appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, prompt, env: process.env }) + "\n");
   }
