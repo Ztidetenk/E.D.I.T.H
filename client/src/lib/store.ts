@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { AllowedAction } from "@edith/shared/gate";
+import type { AllowedAction, AskLevel } from "@edith/shared/gate";
 import type { LinkStatus } from "@edith/shared/protocol";
 import type { BrainRoute } from "@edith/shared/protocol";
 import { isTier, type Tier } from "@edith/shared/routing";
@@ -62,8 +62,8 @@ export interface HudState {
   gate: string | null;
   /** What the operator allowed from now on. Empty until the server sends the list. */
   allowed: AllowedAction[];
-  /** Auto-approve is on, so only risky commands ask. */
-  autoApprove: boolean;
+  /** When E.D.I.T.H. asks. null until the server says so. */
+  ask: AskLevel | null;
   /** The model tier picked by hand. null lets the server choose for each command. */
   pick: Tier | null;
   /** In automatic routing, lets Haiku decide when the wording is unclear. */
@@ -129,7 +129,7 @@ let state: HudState = {
   speaking: false,
   gate: null,
   allowed: [],
-  autoApprove: false,
+  ask: null,
   pick: isTier(savedPick) ? savedPick : null,
   classify: saved("edith.classify") === "on",
   route: null,

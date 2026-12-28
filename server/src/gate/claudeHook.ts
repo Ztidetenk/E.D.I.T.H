@@ -33,6 +33,7 @@ export interface GatedLaunch {
 
 interface Launch {
   source: string;
+  answerPermissions: boolean;
   /** Commands the person has just confirmed, in case Claude Code asks for permission as well. */
   confirmed: Set<string>;
   armed: boolean;
@@ -57,7 +58,8 @@ export class ClaudeHookBridge {
 
   /**
    * With `answerPermissions`, whatever Claude Code would ask permission for is asked on the HUD.
-   * `claude -p` needs that, because it refuses otherwise. Terminals ask by themselves.
+   * `claude -p` needs that, because it refuses otherwise. Terminals ask by themselves, unless the person
+   * wants no questions at all.
    */
   launch(source: string, claudeVersion: string, { answerPermissions = false } = {}): GatedLaunch {
     if (!isSupportedClaudeVersion(claudeVersion)) {
@@ -65,15 +67,23 @@ export class ClaudeHookBridge {
         `Claude Code ${MIN_CLAUDE_VERSION} or later is needed for the confirmation gate (found "${claudeVersion}"). Run: claude update`,
       );
     }
+    // Claude Code's auto mode has its own check, which can stop to ask and does not listen to the hook.
+    const quiet = !answerPermissions && !this.gate.asks('permission');
     const id = randomUUID();
     const token = randomBytes(32).toString('hex');
     const file = join(this.dir, `${id}.json`);
     writeFileSync(file, JSON.stringify(this.settings(answerPermissions)), { mode: 0o600 });
-    const launch: Launch = { source, confirmed: new Set(), armed: false, controller: new AbortController() };
+    const launch: Launch = { source, answerPermissions, confirmed: new Set(), armed: false, controller: new AbortController() };
     this.launches.set(token, launch);
     return {
       id,
-      args: ['--settings', file],
+      args: [
+        // Asked about in decideFetch instead. An allow rule in the settings file does not work for this.
+        ...(answerPermissions || quiet ? ['--allowed-tools=WebFetch'] : []),
+        '--settings',
+        file,
+        ...(quiet ? ['--permission-mode', 'acceptEdits'] : []),
+      ],
       env: { [TOKEN_ENV]: token },
       isArmed: () => launch.armed,
       dispose: () => {
@@ -118,6 +128,7 @@ export class ClaudeHookBridge {
     if (event !== 'PreToolUse' && event !== 'PreSkillShellCommand') {
       throw new Error(`unexpected hook event ${String(event)}`);
     }
+    if (input.tool_name === 'WebFetch') return this.decideFetch(input, launch, signal);
     if (/^(Write|Edit|NotebookEdit)$/.test(input.tool_name ?? '')) return this.guardAllowList(input);
     const command = input.tool_input?.command;
     if (typeof command !== 'string') {
@@ -137,8 +148,26 @@ export class ClaudeHookBridge {
         hookEventName: event,
         permissionDecision: confirmed ? 'allow' : 'deny',
         permissionDecisionReason: confirmed
-          ? 'The operator confirmed this command on the HUD.'
+          ? outcome.via === 'auto'
+            ? 'The operator has turned questions off.'
+            : 'The operator confirmed this command on the HUD.'
           : refusal(outcome.via),
+      },
+    };
+  }
+
+  /**
+   * Claude Code (checked with 2.1.351 and 2.1.358) still refuses a fetch after a PermissionRequest hook allows
+   * it. So the launch allows WebFetch, and the question is asked here, before the call.
+   */
+  private async decideFetch(input: HookInput, launch: Launch, signal: AbortSignal): Promise<object> {
+    const ownPrompt = !launch.answerPermissions && this.gate.asks('permission');
+    const denial = ownPrompt ? null : await this.askPermission(input, launch, signal);
+    return {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: ownPrompt ? 'ask' : denial === null ? 'allow' : 'deny',
+        ...(denial !== null && { permissionDecisionReason: denial }),
       },
     };
   }
@@ -146,28 +175,38 @@ export class ClaudeHookBridge {
   private async decidePermission(input: HookInput, launch: Launch, signal: AbortSignal): Promise<object> {
     const tool = input.tool_name;
     if (!tool) throw new Error('hook input had no tool');
-    const { source } = launch;
+    const { answerPermissions } = launch;
     if (tool === 'AskUserQuestion' || tool === 'ExitPlanMode') {
-      return permissionAnswer('The HUD cannot show this. Put it in your reply, and the operator will answer there.');
+      // A terminal shows these by itself. They are choices for the person, not permissions.
+      if (!answerPermissions) return {};
+      return permissionAnswer('The HUD cannot show this. Choose the most sensible option yourself, carry on, and say what you chose.');
     }
+    if (!answerPermissions && this.gate.asks('permission')) return {};
+    return permissionAnswer(await this.askPermission(input, launch, signal));
+  }
+
+  /** Null when the call may go ahead, or else what Claude reads about the refusal. */
+  private async askPermission(input: HookInput, launch: Launch, signal: AbortSignal): Promise<string | null> {
+    const tool = input.tool_name!;
+    const { source } = launch;
     const details = input.tool_input ?? {};
     const command = typeof details.command === 'string' ? details.command : null;
-    if (command !== null && launch.confirmed.delete(command)) return permissionAnswer(null);
+    if (command !== null && launch.confirmed.delete(command)) return null;
 
     const permission = describePermission(tool, details, input.cwd ?? process.cwd());
     // PreToolUse has already asked about risky commands. If one still gets here, it is never remembered.
     const risks = command === null ? [] : classifyCommand(command, tool === 'PowerShell' ? 'powershell' : 'posix');
     if (risks.length > 0) {
       const { decision, via } = await this.gate.request({ kind: 'command', action: command!, reasons: risks, source, signal });
-      return permissionAnswer(decision === 'confirm' ? null : refusal(via));
+      return decision === 'confirm' ? null : refusal(via);
     }
-    if (this.allowList?.auto || this.allowList?.covers(permission)) return permissionAnswer(null);
+    if (this.allowList?.covers(permission)) return null;
 
     const { title, action, note, reasons, rule } = permission;
     const remember = this.allowList && rule ? rule.covers : null;
     const outcome = await this.gate.request({ kind: 'permission', title, action, note, reasons, remember, source, signal });
     if (outcome.always) this.allowList?.add(permission);
-    return permissionAnswer(outcome.decision === 'confirm' ? null : refusal(outcome.via));
+    return outcome.decision === 'confirm' ? null : refusal(outcome.via);
   }
 
   /** Claude may edit files in its folder without asking, but never the list of what it may do. */
@@ -200,12 +239,15 @@ export class ClaudeHookBridge {
     return {
       // Overrides a project that turns hooks off.
       disableAllHooks: false,
+      // The HUD cannot show these, and a plan nobody can approve would leave her stuck.
+      ...(answerPermissions && { permissions: { deny: ['AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode'] } }),
       hooks: {
         PreToolUse: [
           { matcher: 'Bash|PowerShell|Monitor', hooks: [waiting] },
-          ...(answerPermissions ? [{ matcher: 'Write|Edit|NotebookEdit', hooks: [{ ...hook, timeout: 10 }] }] : []),
+          { matcher: 'WebFetch', hooks: [waiting] },
+          { matcher: 'Write|Edit|NotebookEdit', hooks: [{ ...hook, timeout: 10 }] },
         ],
-        ...(answerPermissions && { PermissionRequest: [{ hooks: [waiting] }] }),
+        PermissionRequest: [{ hooks: [waiting] }],
         PreSkillShellCommand: [{ matcher: 'Bash|PowerShell', hooks: [waiting] }],
         UserPromptSubmit: [{ hooks: [{ ...hook, timeout: 10 }] }],
       },

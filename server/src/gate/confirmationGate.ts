@@ -28,9 +28,11 @@ interface Entry {
   settle: (outcome: GateOutcome) => void;
 }
 
-/** Holds risky actions until the person answers. Every path other than an explicit confirm aborts. */
+/** Holds actions until the person answers. If the person wants to be asked, only an explicit confirm runs them. */
 export class ConfirmationGate {
   readonly confirmWindowMs: number;
+  /** Whether the person wants to be asked about this kind. Without a question, it is confirmed at once. */
+  asks: (kind: PendingConfirmation['kind']) => boolean = () => true;
   private readonly entries = new Map<string, Entry>();
   private readonly listeners = new Set<(message: GateServerMessage) => void>();
   private closed = false;
@@ -56,6 +58,8 @@ export class ConfirmationGate {
   request(request: ConfirmationRequest): Promise<GateOutcome> {
     if (this.closed) return Promise.resolve({ decision: 'abort', via: 'shutdown' });
     if (request.signal?.aborted) return Promise.resolve({ decision: 'abort', via: 'disconnected' });
+
+    if (!this.asks(request.kind)) return Promise.resolve({ decision: 'confirm', via: 'auto' });
 
     const createdAt = Date.now();
     const confirmation: PendingConfirmation = {
@@ -95,6 +99,11 @@ export class ConfirmationGate {
     // Only a question that offered it can be allowed for good. Risky commands never do.
     if (always && (decision !== 'confirm' || !this.entries.get(id)?.confirmation.remember)) return false;
     return this.settle(id, decision, via, always);
+  }
+
+  /** Confirms what is waiting although the person no longer wants to be asked about it. */
+  recheck(): void {
+    for (const { id, kind } of this.pending()) if (!this.asks(kind)) this.settle(id, 'confirm', 'auto');
   }
 
   /** Validates and applies a raw message from a HUD socket. */
