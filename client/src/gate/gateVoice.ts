@@ -3,7 +3,7 @@ import type { GateDecision, PendingConfirmation } from '@edith/shared/gate';
 /** Speech recognisers deliver the end of E.D.I.T.H.'s own sentence a moment after the audio stops. */
 export const ECHO_TAIL_MS = 1000;
 
-const CONFIRM = new Set(['yes execute', 'execute']);
+const CONFIRM = new Set(['yes execute', 'execute', 'yes confirm', 'confirm']);
 const ABORT = /\b(abort|cancel|stop|no|don't|do not)\b/;
 
 /**
