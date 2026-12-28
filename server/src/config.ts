@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,6 +11,10 @@ export interface Config {
   operatorName: string;
   workdir: string;
   claudeBin: string | null;
+  /** Folder with directives.md and schedule.md. */
+  vaultPath: string;
+  /** The list of Stark Protocols. */
+  protocolsFile: string;
 }
 
 export function loadConfig(): Config {
@@ -24,7 +29,28 @@ export function loadConfig(): Config {
     operatorName: env.OPERATOR_NAME?.trim() || "Operator",
     workdir,
     claudeBin: env.CLAUDE_BIN?.trim() || null,
+    vaultPath: env.VAULT_PATH?.trim() ? path.resolve(repoRoot, expandHome(env.VAULT_PATH.trim())) : sampleVault(),
+    protocolsFile: seed("protocols.json", path.join(repoRoot, "config", "protocols.json")),
   };
+}
+
+function expandHome(value: string): string {
+  return value.replace(/^~(?=$|[\\/])/, os.homedir());
+}
+
+/** Copies a starter file from server/seed, unless the operator already has one. */
+function seed(name: string, target: string): string {
+  if (!existsSync(target)) {
+    mkdirSync(path.dirname(target), { recursive: true });
+    copyFileSync(path.join(repoRoot, "server", "seed", name), target);
+  }
+  return target;
+}
+
+function sampleVault(): string {
+  const vault = path.join(repoRoot, "sample-vault");
+  for (const name of ["directives.md", "schedule.md"]) seed(path.join("vault", name), path.join(vault, name));
+  return vault;
 }
 
 function port(name: string, fallback: number): number {

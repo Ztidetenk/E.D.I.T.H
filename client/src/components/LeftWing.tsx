@@ -1,5 +1,5 @@
-import { DroneSlot } from "../slots";
-import { Panel, Pending } from "./Panel";
+import { DirectivesSlot, DroneSlot, ProtocolSlot } from "../slots";
+import { Panel } from "./Panel";
 
 export function LeftWing() {
   return (
@@ -10,10 +10,14 @@ export function LeftWing() {
         </div>
       </Panel>
       <Panel title="Stark protocols" className="flex-1">
-        <Pending>Protocols are not connected yet. They will load from config/protocols.json.</Pending>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <ProtocolSlot />
+        </div>
       </Panel>
       <Panel title="Directives" className="flex-1">
-        <Pending>Directives are not connected yet. They will sync with directives.md in your vault.</Pending>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <DirectivesSlot />
+        </div>
       </Panel>
     </aside>
   );

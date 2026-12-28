@@ -7,7 +7,9 @@ import { fileFeed } from "./files/fileFeed.ts";
 import { gateModule } from "./gate/module.ts";
 import type { Hub } from "./hub.ts";
 import type { LinkMonitor } from "./linkMonitor.ts";
+import { protocols } from "./protocols/index.ts";
 import { telemetry } from "./telemetry/index.ts";
+import { vault } from "./vault/index.ts";
 
 export interface ServerContext {
   app: Express;
@@ -22,5 +24,5 @@ export interface ServerContext {
 export type ServerModule = (context: ServerContext) => void | (() => void);
 
 /** Features on top of the core. Each lives in its own folder and adds one line here. */
-// The gate comes before the drones, because they start claude through it.
-export const modules: ServerModule[] = [gateModule, drones, telemetry, fileFeed];
+// The gate comes before the drones, because they start claude through it. Protocols use all of the others.
+export const modules: ServerModule[] = [gateModule, drones, telemetry, fileFeed, vault, protocols];
