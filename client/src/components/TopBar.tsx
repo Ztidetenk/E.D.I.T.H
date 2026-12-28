@@ -112,7 +112,7 @@ export function TopBar() {
       <div className="flex min-w-0 items-center gap-5">
         <h1 className="hero flex items-baseline gap-2 text-xl leading-none font-bold tracking-[0.2em]">
           E.D.I.T.H.
-          <span className="font-data text-[0.625rem] font-normal tracking-[0.1em] text-slate-500 [text-shadow:none]">/ V2</span>
+          <span className="font-data text-[0.625rem] font-normal tracking-[0.1em] whitespace-nowrap text-slate-500 [text-shadow:none] max-[90rem]:hidden">/ V2</span>
         </h1>
         <div className={`flex items-center gap-2 ${PILL_COLOR[pill]}`} role="status">
           <span className={`led ${live ? "led-live" : ""}`} />
