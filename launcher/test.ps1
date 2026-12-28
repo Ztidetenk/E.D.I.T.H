@@ -16,7 +16,9 @@ function Wait-For([string]$What, [int]$Seconds, [scriptblock]$Check) {
     Start-Sleep -Milliseconds 300
   }
   Save-Shot "failed"
-  Get-Content (Join-Path $env:LOCALAPPDATA "E.D.I.T.H\launcher.log") -Tail 40 -ErrorAction SilentlyContinue | Out-Host
+  foreach ($log in "launcher-crash.log", "launcher.log") {
+    Get-Content (Join-Path $env:LOCALAPPDATA "E.D.I.T.H\$log") -Tail 40 -ErrorAction SilentlyContinue | Out-Host
+  }
   throw "Timed out: $What"
 }
 function Save-Shot([string]$Name) {

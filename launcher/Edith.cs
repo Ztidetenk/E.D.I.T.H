@@ -37,6 +37,8 @@ namespace EdithLauncher
         static readonly string RunFile = Path.Combine(DataDir, "launcher.run");
         public static readonly string LogFile = Path.Combine(DataDir, "launcher.log");
 
+        public static readonly string CrashFile = Path.Combine(DataDir, "launcher-crash.log");
+
         readonly string root;
         readonly int serverPort;
         readonly int hudPort;

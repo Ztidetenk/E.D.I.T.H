@@ -40,7 +40,15 @@ namespace EdithLauncher
                     MessageBox.Show("This launcher has to stay inside the E.D.I.T.H. folder.\n\nRun \"npm run launcher\" there to build it again.", "E.D.I.T.H.");
                     return;
                 }
-                new Launcher(new Edith(root), Path.Combine(root, "launcher", "fonts")).Run();
+                try
+                {
+                    new Launcher(new Edith(root), Path.Combine(root, "launcher", "fonts")).Run();
+                }
+                catch (Exception problem)
+                {
+                    File.WriteAllText(Edith.CrashFile, problem.ToString());
+                    MessageBox.Show("The launcher stopped: " + problem.Message + "\n\nDetails: " + Edith.CrashFile, "E.D.I.T.H.");
+                }
                 GC.KeepAlive(only);
             }
         }
