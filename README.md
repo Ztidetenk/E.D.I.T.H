@@ -27,6 +27,18 @@ New server features go in their own folder and add one line to `server/src/modul
 - `server/src/childEnv.ts` removes every variable that outranks the login: all of `ANTHROPIC_*`, the cloud provider switches and `CLAUDE_CODE_OAUTH_*`.
 - Prompts run only while `claude auth status` reports a `claude.ai` login. That also catches keys set in Claude Code's own settings files. A run that still picks up an API key is stopped.
 
+## Confirmation gate
+
+Each `claude` that E.D.I.T.H. starts gets a hook that sends every shell command to the server before it runs. Risky ones (`rm`, `git reset --hard`, `git push --force`, `del` and similar, listed in `server/src/gate/classify.ts`) wait up to 5 minutes for CONFIRM or ABORT on the HUD. A timeout, a stopped server or a failed hook blocks the command. It needs Claude Code 2.1.295 or later.
+
+It guards against accidents, not against a program that is trying to get around it:
+
+- It reads the command text, so it cannot see what a script or build task does once started.
+- It covers shell commands. File edits and MCP tools follow Claude Code's own permissions.
+- Commands you type yourself in a shell drone are not checked, and neither is a `claude` you start there.
+
+To gate something else on the server, use `gate.runCommand` or `gate.runProtocol` from `server/src/gate/module.ts`.
+
 ## Checks
 
 ```

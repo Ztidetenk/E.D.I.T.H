@@ -21,7 +21,7 @@ export const gateModule: ServerModule = ({ app, hub, brain, config }) => {
   app.post(HOOK_PATH, active.handle);
 
   brain.extendLaunch(({ cliVersion }) => {
-    const launch = active.launch('hud', cliVersion);
+    const launch = active.launch('HUD', cliVersion);
     return {
       args: launch.args,
       env: launch.env,
