@@ -46,3 +46,21 @@ test("logged out blocks commands and reads OFFLINE", () => {
   expect(pill()).toBe("OFFLINE");
   expect(canCommand(getHud())).toBe(false);
 });
+
+test("file changes reach the feed without flooding it", () => {
+  const changed = (...paths: string[]) => paths.map((path) => ({ kind: "changed" as const, path }));
+  apply({ type: "files.changed", changes: changed("a.ts"), omitted: 0 });
+  apply({ type: "files.changed", changes: changed("a.ts"), omitted: 0 });
+  expect(getHud().feed).toHaveLength(1);
+  apply({ type: "files.changed", changes: changed("1", "2", "3", "4", "5", "6"), omitted: 10 });
+  expect(getHud().feed).toHaveLength(6);
+  expect(getHud().feed.at(-1)!.name).toBe("12 more file changes");
+});
+
+test("a failed command reads ERROR until the next one starts", () => {
+  apply({ type: "brain.start", requestId: "a", prompt: "one" });
+  apply({ type: "brain.error", requestId: "a", code: "failed", message: "Broke." });
+  expect(pill()).toBe("ERROR");
+  apply({ type: "brain.start", requestId: "b", prompt: "two" });
+  expect(pill()).toBe("ANALYZING");
+});

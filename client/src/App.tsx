@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { BootCalibration } from "./components/BootCalibration";
+import { CornerBrackets } from "./components/CornerBrackets";
 import { Drawers, Launchers } from "./components/Drawers";
 import { LeftWing } from "./components/LeftWing";
 import { RightWing } from "./components/RightWing";
@@ -7,14 +8,14 @@ import { StatusBanner } from "./components/StatusBanner";
 import { Subtitles } from "./components/Subtitles";
 import { TopBar } from "./components/TopBar";
 import { connect } from "./lib/link";
-import { useHud } from "./lib/store";
+import { glassOpacity, useHud } from "./lib/store";
 import { Globe } from "./scene/Globe";
 import { GateSlot } from "./slots";
 
 export function App() {
   const [booting, setBooting] = useState(true);
   const finishBoot = useCallback(() => setBooting(false), []);
-  const opacity = useHud((s) => s.opacity);
+  const opacity = useHud(glassOpacity);
   useEffect(connect, []);
 
   return (
@@ -29,6 +30,7 @@ export function App() {
           <LeftWing />
           <main className="relative min-h-0 min-w-0 flex-1">
             <Globe />
+            <CornerBrackets />
             <div className="absolute inset-x-0 top-0 z-10 flex">
               <StatusBanner />
             </div>
@@ -42,6 +44,7 @@ export function App() {
           <RightWing />
         </div>
       </div>
+      <div className="scanlines" aria-hidden />
       {booting && <BootCalibration onDone={finishBoot} />}
     </>
   );

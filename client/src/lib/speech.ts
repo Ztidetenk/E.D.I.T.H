@@ -16,7 +16,7 @@ function firstSentences(text: string, max: number): string {
 /**
  * The short line E.D.I.T.H. shows (and later speaks). Uses the reply's <hud>
  * tag when there is one, otherwise the opening sentences of the reply.
- * GUESS: capped at 2 sentences per Edith.md 0.2; the project goal says 1-3.
+ * Capped at 2 sentences, as CONTEXT.md 3.1 asks.
  */
 export function hudLine(reply: string, max = 2): string {
   const tagged = [...reply.matchAll(HUD_TAG)].map((m) => m[1]).join(" ");
