@@ -1,18 +1,14 @@
 import { useEffect, useState } from "react";
 import { standDown } from "../drones";
+import { gateVoiceLink } from "../gate";
 import { onServerMessage, submitCommand } from "../lib/link";
 import { hudLine } from "../lib/speech";
 import { reticle, setCommand, setHud } from "../lib/store";
 import { speak, stopSpeaking } from "./speech";
 import { useVoice } from "./useVoice";
 
-const firstEars = new Set<(text: string) => boolean>();
-
-/** Lets the confirmation gate hear each sentence before it is treated as a command. Returns an unsubscribe. */
-export function hearFirst(hear: (text: string) => boolean): () => void {
-  firstEars.add(hear);
-  return () => void firstEars.delete(hear);
-}
+// The gate asks its question through E.D.I.T.H.'s voice, so the microphone is paused meanwhile.
+gateVoiceLink.speak = speak;
 
 function useSaved(key: string, fallback: boolean) {
   const [value, setValue] = useState(() => {
@@ -38,11 +34,11 @@ export function useVoiceLink() {
       if (autoSend) submitCommand(text);
     },
     onStandDown: standDown,
-    onSentence: (text) => [...firstEars].some((hear) => hear(text)),
+    onSentence: (text) => gateVoiceLink.onSentence(text),
   });
   const { state, meter } = voice;
 
-  useEffect(() => setHud({ listening: state === "armed" || state === "talking", microphone: state !== "off" }), [state]);
+  useEffect(() => setHud({ listening: state !== "off" }), [state]);
 
   useEffect(() => {
     if (!meter) return;

@@ -13,9 +13,10 @@
  * From ./lib/link: submitCommand(text?).
  */
 import { DronePanel, TerminalDeck } from "./drones";
+import { GatePanel } from "./gate";
 import { VoicePanel } from "./voice";
 
 export const DroneSlot = DronePanel;
 export const TerminalDeckSlot = TerminalDeck;
 export const VoiceSlot = VoicePanel;
-export const GateSlot = (): React.ReactNode => null;
+export const GateSlot = GatePanel;

@@ -22,4 +22,4 @@ export type ServerModule = (context: ServerContext) => void | (() => void);
 
 /** Features on top of the core. Each lives in its own folder and adds one line here. */
 // The gate comes before the drones, because they start claude through it.
-export const modules: ServerModule[] = [telemetry, gateModule, drones];
+export const modules: ServerModule[] = [gateModule, drones, telemetry];
