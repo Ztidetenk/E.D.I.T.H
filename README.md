@@ -70,6 +70,7 @@ The socket messages carry the same information as the spec's contract under diff
 | `edith:state` | The HUD works it out from the `brain.*` events |
 | `edith:text_delta`, `edith:tool_use` | `brain.delta`, `brain.tool` |
 | `edith:complete` | `brain.result` or `brain.error` |
+| `protocol:confirmation_required`, `protocol:confirm` | `gate.pending`, `gate.answer` |
 
 - More than `ANTHROPIC_API_KEY` is stripped from the environment, because other variables also outrank the login.
 - The 120 second silence limit applies while Claude is answering. While a tool runs or waits for your confirmation it is 20 minutes, because tools print nothing.
