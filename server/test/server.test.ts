@@ -80,7 +80,7 @@ test("streams a prompt back over the WebSocket", async () => {
   expect(hud.received.find(is("brain.tool"))).toMatchObject({ name: "Read", target: "a.txt" });
 });
 
-test("never passes --bare, and keeps the prompt and credentials out", async () => {
+test("starts claude with the right arguments and no credentials", async () => {
   process.env.ANTHROPIC_API_KEY = "sk-secret";
   process.env.CLAUDE_CODE_USE_BEDROCK = "1";
   const hud = await start();
@@ -90,6 +90,7 @@ test("never passes --bare, and keeps the prompt and credentials out", async () =
   const { args, env } = spawned();
   expect(args).not.toContain("--bare");
   expect(args).not.toContain("scan this");
+  expect(args[args.indexOf("--allowed-tools") + 1]).toBe("WebSearch");
   expect(env).not.toHaveProperty("ANTHROPIC_API_KEY");
   expect(env).not.toHaveProperty("CLAUDE_CODE_USE_BEDROCK");
 });
