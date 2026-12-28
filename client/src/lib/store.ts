@@ -14,6 +14,8 @@ export interface Exchange {
   hud: string | null;
   status: "running" | "done" | "error" | "cancelled";
   error?: string;
+  /** Tool calls refused because nobody could approve them. */
+  denied?: { name: string; target: string }[];
   startedAt: number;
 }
 
