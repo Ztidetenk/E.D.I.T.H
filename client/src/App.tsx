@@ -1,31 +1,33 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, type CSSProperties } from "react";
 import { BootCalibration } from "./components/BootCalibration";
 import { CornerBrackets } from "./components/CornerBrackets";
 import { Drawers, Launchers } from "./components/Drawers";
+import { Feedback } from "./components/Feedback";
 import { LeftWing } from "./components/LeftWing";
 import { RightWing } from "./components/RightWing";
 import { StatusBanner } from "./components/StatusBanner";
 import { Subtitles } from "./components/Subtitles";
 import { TopBar } from "./components/TopBar";
 import { connect } from "./lib/link";
-import { glassOpacity, useHud } from "./lib/store";
+import { glassOpacity, setHud, useHud } from "./lib/store";
 import { Globe } from "./scene/Globe";
 import { GateSlot, VisionControlSlot, VisionSlot } from "./slots";
 
 export function App() {
-  const [booting, setBooting] = useState(true);
-  const finishBoot = useCallback(() => setBooting(false), []);
+  const booted = useHud((s) => s.booted);
+  const finishBoot = useCallback(() => setHud({ booted: true }), []);
   const opacity = useHud(glassOpacity);
   const orbital = useHud((s) => s.mode === "orbital");
   useEffect(connect, []);
 
   return (
-    <>
+    <Feedback>
       <VisionSlot />
       <div
-        className={`flex h-screen flex-col gap-3 overflow-hidden p-3 ${orbital ? "" : "over-video"}`}
+        className={`hud flex h-screen flex-col gap-3 overflow-hidden p-3 ${orbital ? "" : "over-video"}`}
         style={{ "--glass-alpha": opacity } as CSSProperties}
-        inert={booting}
+        inert={!booted}
+        data-booted={booted}
       >
         <TopBar />
         <div className="flex min-h-0 flex-1 gap-3 max-sm:flex-col">
@@ -48,7 +50,7 @@ export function App() {
         </div>
       </div>
       <div className="scanlines" aria-hidden />
-      {booting && <BootCalibration onDone={finishBoot} />}
-    </>
+      {!booted && <BootCalibration onDone={finishBoot} />}
+    </Feedback>
   );
 }

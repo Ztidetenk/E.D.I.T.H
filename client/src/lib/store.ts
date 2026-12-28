@@ -28,6 +28,8 @@ export interface FeedItem {
 }
 
 export interface HudState {
+  /** False while the boot calibration covers the HUD. Panels deploy when it turns true. */
+  booted: boolean;
   mode: Mode;
   drawer: Drawer;
   activeDroneId: string | null;
@@ -69,6 +71,7 @@ function savedOpacity(field: keyof typeof OPACITY_KEYS, fallback: number): numbe
 }
 
 let state: HudState = {
+  booted: false,
   mode: "orbital",
   drawer: null,
   activeDroneId: null,

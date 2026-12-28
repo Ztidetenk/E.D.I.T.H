@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import StarBorder from "@/components/reactbits/StarBorder";
 import { FileText, SendHorizontal, Square, TriangleAlert, Wrench, Radio } from "lucide-react";
 import { canCommand, isRunning, setCommand, setHud, useHud, type FeedItem } from "../lib/store";
 import { cancelCommand, submitCommand } from "../lib/link";
@@ -12,7 +13,7 @@ const ICON = { tool: Wrench, file: FileText, system: Radio, error: TriangleAlert
 function FeedRow({ item }: { item: FeedItem }) {
   const Icon = ICON[item.kind];
   return (
-    <li className={`flex gap-2 py-1 text-sm leading-tight ${item.kind === "error" ? "text-crimson" : ""}`}>
+    <li className={`feed-row flex gap-2 py-1 text-sm leading-tight ${item.kind === "error" ? "text-crimson" : ""}`}>
       <Icon size={14} strokeWidth={1.5} className="mt-0.5 shrink-0 text-ice" />
       <div className="min-w-0">
         <span className="font-semibold">{item.name}</span>
@@ -105,7 +106,21 @@ export function CommandBar() {
         submitCommand();
       }}
     >
-      <div className="flex items-end gap-2 border-b border-ice/60 pb-1.5 focus-within:border-optic">
+      <StarBorder
+        as="div"
+        color="#7dd3fc"
+        trailColor="#38bdf8"
+        borderColor="rgb(56 189 248 / 0.3)"
+        backgroundColor="transparent"
+        radius={0}
+        thickness={1}
+        duration={running ? 1.2 : 7}
+        trailLength={running ? 0.45 : 0.2}
+        stars={running ? 2 : 1}
+        glow={running ? 0.8 : 0.35}
+        hover="none"
+        className="flex! items-end! gap-2 px-2.5! py-2! text-left!"
+      >
         <textarea
           rows={2}
           value={command}
@@ -135,7 +150,7 @@ export function CommandBar() {
             <SendHorizontal size={18} strokeWidth={1.5} />
           </button>
         )}
-      </div>
+      </StarBorder>
       <Toggle
         on={live && (attachFrame || look)}
         disabled={!live || look}

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import Counter from "@/components/reactbits/Counter";
+import DecryptedText from "@/components/reactbits/DecryptedText";
 import { Globe2, MonitorUp, ScanFace } from "lucide-react";
 import { glassOpacity, pillOf, setHud, setOpacity, useHud, type Mode, type Pill } from "../lib/store";
 
@@ -20,13 +22,18 @@ const MODES: { id: Mode; label: string; icon: typeof Globe2; ready: boolean }[] 
 ];
 
 function Reading({ label, value, title }: { label: string; value: number | null | undefined; title?: string }) {
-  // undefined: nothing received yet. null: this machine cannot report it.
-  const text = value === undefined ? "--" : value === null ? "N/A" : `${Math.round(value)}%`;
   return (
     <div className="flex flex-col leading-none" title={title ?? (value === null ? `${label} not reported by this machine` : label)}>
       <span className="text-xs font-semibold text-ice-soft">{label}</span>
       <span className={`mt-1 font-data text-[13px] tabular-nums ${typeof value === "number" ? "" : "text-ice-soft/60"}`}>
-        {text}
+        {/* undefined: nothing received yet. null: this machine cannot report it. */}
+        {typeof value === "number" ? (
+          <Counter value={Math.round(value)} suffix="%" fontSize={13} fontWeight={400} motionBlur={false} />
+        ) : value === null ? (
+          "N/A"
+        ) : (
+          "--"
+        )}
       </span>
     </div>
   );
@@ -54,11 +61,12 @@ export function TopBar() {
 
   return (
     <header className="glass grid shrink-0 grid-cols-[1fr_auto_1fr] max-sm:grid-cols-2 items-center gap-4 px-5 py-2">
+      <span key={pill} className="sweep" aria-hidden />
       <div className="flex min-w-0 items-center gap-4">
         <h1 className="text-2xl leading-none font-bold tracking-wider">E.D.I.T.H.</h1>
         <div className={`flex items-center gap-2 font-data text-xs font-medium ${PILL_COLOR[pill]}`} role="status">
           <span className={`led ${live ? "led-live" : ""}`} />
-          {pill}
+          <DecryptedText key={pill} text={pill} animateOn="view" speed={35} maxIterations={9} characters="ABCDEFGHIKLNORSTVXZ01/" />
         </div>
       </div>
 

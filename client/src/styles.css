@@ -14,6 +14,7 @@
 :root {
   --glass-alpha: 0.72;
   --chamfer: 12px;
+  --snap: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html,
@@ -117,6 +118,86 @@ summary {
   }
 }
 
+/* Panels fly in once the boot calibration ends. Only "from" is keyed, so no
+   transform is left behind to trap fixed overlays. */
+.hud[data-booted="false"] :is(header.glass, aside > *, main) {
+  opacity: 0;
+}
+.hud[data-booted="true"] > header {
+  animation: deploy-top 0.6s 0.05s var(--snap) backwards;
+}
+.hud[data-booted="true"] aside > * {
+  animation: deploy-left 0.65s var(--snap) backwards;
+}
+.hud[data-booted="true"] main ~ aside > * {
+  animation-name: deploy-right;
+}
+.hud[data-booted="true"] aside > :nth-child(1) {
+  animation-delay: 0.2s;
+}
+.hud[data-booted="true"] aside > :nth-child(2) {
+  animation-delay: 0.32s;
+}
+.hud[data-booted="true"] aside > :nth-child(3) {
+  animation-delay: 0.44s;
+}
+@keyframes deploy-top {
+  from {
+    opacity: 0;
+    transform: translateY(-60px);
+    filter: brightness(2.5);
+  }
+}
+@keyframes deploy-left {
+  from {
+    opacity: 0;
+    transform: perspective(900px) translateX(-90px) rotateY(38deg);
+    filter: brightness(2.5);
+  }
+}
+@keyframes deploy-right {
+  from {
+    opacity: 0;
+    transform: perspective(900px) translateX(90px) rotateY(-38deg);
+    filter: brightness(2.5);
+  }
+}
+
+/* A streak of light crosses the top bar each time the state changes. */
+.sweep {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(100deg, transparent, rgb(125 211 252 / 0.28), transparent);
+  animation: sweep 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+}
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(340%);
+    opacity: 1;
+  }
+}
+
+.feed-row {
+  animation: feed-in 0.45s var(--snap);
+}
+@keyframes feed-in {
+  from {
+    opacity: 0;
+    transform: translateX(36px);
+    background: rgb(125 211 252 / 0.3);
+  }
+}
+.banner {
+  animation: deploy-top 0.5s var(--snap);
+}
+
 .led {
   width: 7px;
   height: 7px;
@@ -167,12 +248,13 @@ summary {
 }
 
 .drawer {
-  animation: rise 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: rise 0.38s var(--snap);
 }
 @keyframes rise {
   from {
     transform: translateY(24px);
-    opacity: 0;
+    clip-path: inset(100% 0 0 0);
+    filter: brightness(2.5);
   }
 }
 
@@ -235,7 +317,11 @@ summary {
   .iris-spin,
   .iris-spin-back,
   .iris-lock,
-  .drawer {
-    animation: none;
+  .drawer,
+  .banner,
+  .sweep,
+  .feed-row,
+  .hud :is(header, aside > *) {
+    animation: none !important;
   }
 }
