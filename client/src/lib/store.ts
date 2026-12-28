@@ -40,6 +40,8 @@ export interface HudState {
   telemetry: TelemetryMessage | null;
   command: string;
   continueSession: boolean;
+  /** Send the current camera or screen frame with the next command. Clears once sent. */
+  attachFrame: boolean;
   sessionId: string | null;
   exchanges: Exchange[];
   /** Tool calls that have started and not finished, across the current run. */
@@ -76,6 +78,7 @@ let state: HudState = {
   telemetry: null,
   command: "",
   continueSession: false,
+  attachFrame: false,
   sessionId: null,
   exchanges: [],
   activeTools: 0,

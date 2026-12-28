@@ -74,6 +74,10 @@ summary {
     1px calc(var(--chamfer) + 0.4px), calc(var(--chamfer) + 0.4px) 1px
   );
 }
+/* Clear glass over bright video would make the text unreadable, so dim what is behind it. */
+.over-video .glass {
+  backdrop-filter: blur(10px) brightness(0.4);
+}
 .glass-amber {
   --edge: var(--color-amber);
 }
