@@ -1,34 +1,38 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { AllowedAction } from '@edith/shared/gate';
+import type { AllowedAction, AskLevel, PendingConfirmation } from '@edith/shared/gate';
 import type { Permission, RuleKey } from './permission.ts';
 
 type Rule = AllowedAction & { key: RuleKey };
 
 /**
- * What the person allowed from now on, and whether everything but risky commands is approved. The file is read once at start and never again, so a change
- * made to it while E.D.I.T.H. runs has no effect.
+ * When E.D.I.T.H. asks, and what the person allowed from now on. The operator wants no questions, so that is
+ * the default. The file is read once at start, so a change made to it while E.D.I.T.H. runs has no effect.
  */
 export class AllowList {
   readonly file: string;
   #rules: Rule[];
-  #auto: boolean;
+  #ask: AskLevel;
   #listeners = new Set<() => void>();
 
   constructor(file: string) {
     this.file = file;
-    ({ rules: this.#rules, auto: this.#auto } = load(file));
+    ({ rules: this.#rules, ask: this.#ask } = load(file));
   }
 
-  get auto(): boolean {
-    return this.#auto;
+  get ask(): AskLevel {
+    return this.#ask;
   }
 
-  setAuto(on: boolean): void {
-    if (on === this.#auto) return;
-    this.#auto = on;
+  setAsk(ask: AskLevel): void {
+    if (ask === this.#ask) return;
+    this.#ask = ask;
     this.#changed();
+  }
+
+  asks(kind: PendingConfirmation['kind']): boolean {
+    return this.#ask === 'all' || (this.#ask === 'risky' && kind !== 'permission');
   }
 
   list(): AllowedAction[] {
@@ -64,7 +68,7 @@ export class AllowList {
     try {
       mkdirSync(path.dirname(this.file), { recursive: true });
       // Written next to it and moved, so that a crash never leaves half a file.
-      writeFileSync(`${this.file}.new`, JSON.stringify({ auto: this.#auto, rules: this.#rules }, null, 2), { mode: 0o600 });
+      writeFileSync(`${this.file}.new`, JSON.stringify({ ask: this.#ask, rules: this.#rules }, null, 2), { mode: 0o600 });
       renameSync(`${this.file}.new`, this.file);
     } catch (error) {
       console.error(`[gate] could not save ${this.file}. The list is kept until the server stops.`, error);
@@ -83,23 +87,27 @@ function sameKey(a: RuleKey, b: RuleKey): boolean {
   return sameTarget(a, b) && files.length === Object.keys(two).length && files.every((file) => one[file] === two[file]);
 }
 
-function load(file: string): { rules: Rule[]; auto: boolean } {
+function load(file: string): { rules: Rule[]; ask: AskLevel } {
   let raw: string;
   try {
     raw = readFileSync(file, 'utf8');
   } catch {
-    return { rules: [], auto: false };
+    return { rules: [], ask: 'never' };
   }
   try {
     const saved: unknown = JSON.parse(raw);
-    // The first version saved only the rules.
-    const { rules, auto } = Array.isArray(saved) ? { rules: saved, auto: false } : (saved as Record<string, unknown>);
-    if (Array.isArray(rules)) return { rules: rules.filter(isRule), auto: auto === true };
+    // The first version saved only the rules. Neither it nor the second one saved an ask level.
+    const { rules, ask } = Array.isArray(saved) ? { rules: saved, ask: undefined } : (saved as Record<string, unknown>);
+    if (Array.isArray(rules)) return { rules: rules.filter(isRule), ask: isAskLevel(ask) ? ask : 'never' };
   } catch {
     // Reported below.
   }
-  console.error(`[gate] ${file} is damaged, so nothing in it is allowed.`);
-  return { rules: [], auto: false };
+  console.error(`[gate] ${file} is damaged, so E.D.I.T.H. asks for everything.`);
+  return { rules: [], ask: 'all' };
+}
+
+export function isAskLevel(value: unknown): value is AskLevel {
+  return value === 'never' || value === 'risky' || value === 'all';
 }
 
 function isRule(value: unknown): value is Rule {

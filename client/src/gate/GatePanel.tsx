@@ -19,8 +19,8 @@ export function GatePanel() {
     () =>
       onServerMessage((message) => {
         if (message.type !== 'gate.allowed') return;
-        const { allowed, auto } = message as unknown as GateAllowedMessage;
-        setHud({ allowed, autoApprove: auto });
+        const { allowed, ask } = message as unknown as GateAllowedMessage;
+        setHud({ allowed, ask });
       }),
     [],
   );

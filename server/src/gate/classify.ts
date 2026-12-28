@@ -49,7 +49,7 @@ const SQL_DELETES = /\b(drop\s+(table|database|schema)|truncate\s+(table\s+)?\w|
  */
 export function classifyCommand(command: string, dialect: ShellDialect = 'posix'): string[] {
   const reasons = new Set<string>();
-  if (/\/api\/gate|gate\.(answer|forget|auto)|EDITH_GATE|\.edith[\\/]+allowed/i.test(command)) reasons.add(GATE);
+  if (/\/api\/gate|gate\.(answer|forget|ask)|EDITH_GATE|\.edith[\\/]+allowed/i.test(command)) reasons.add(GATE);
   if (/\[(System\.)?IO\.(File|Directory)\]::Delete/i.test(command)) reasons.add(DELETES);
   inspectText(command, dialect, reasons, 0);
   return [...reasons];
