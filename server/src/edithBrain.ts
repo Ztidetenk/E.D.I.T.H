@@ -1,6 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
-import type { BrainErrorCode, BrainEvent, BrainPrompt } from "@edith/shared/protocol";
+import type { BrainErrorCode, BrainEvent, BrainPrompt, VisionFrame } from "@edith/shared/protocol";
 import { childEnv } from "./childEnv.ts";
 import { spawnClaude, stopClaude } from "./claudeCli.ts";
 import type { LinkMonitor } from "./linkMonitor.ts";
@@ -19,6 +19,12 @@ export function systemPrompt(operatorName: string): string {
     'Begin every reply with one <hud>...</hud> block that holds 1 or 2 short plain-text sentences to be spoken aloud, status first, such as "Scan complete. Three syntax faults isolated."',
     "Put all code, diffs, logs and detail after that block, in Markdown.",
   ].join("\n");
+}
+
+/** Plain stdin only holds text, so a prompt with an image is sent as a stream-json message. */
+function frameMessage(text: string, frame: VisionFrame): string {
+  const image = { type: "image", source: { type: "base64", media_type: frame.mediaType, data: frame.data } };
+  return `${JSON.stringify({ type: "user", message: { role: "user", content: [image, { type: "text", text }] } })}\n`;
 }
 
 export interface PromptRejection {
@@ -102,6 +108,7 @@ export class EdithBrain {
       systemPrompt(this.#operatorName),
       ...this.#link.printArgs,
     ];
+    if (request.frame) args.push("--input-format", "stream-json");
     if (request.sessionId) args.push("--resume", request.sessionId);
     else if (request.continueLatest) args.push("--continue");
     let extraEnv: Record<string, string> = {};
@@ -126,7 +133,7 @@ export class EdithBrain {
     // A run that dies early closes stdin. The exit is reported below.
     child.stdin!.on("error", () => {});
     // stdin keeps the prompt out of the process list and away from argument limits.
-    child.stdin!.end(request.text);
+    child.stdin!.end(request.frame ? frameMessage(request.text, request.frame) : request.text);
 
     createInterface({ input: child.stdout!, crlfDelay: Infinity }).on("line", (line) => {
       if (refused) return;
