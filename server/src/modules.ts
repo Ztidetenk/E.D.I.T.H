@@ -6,6 +6,7 @@ import type { EdithBrain } from "./edithBrain.ts";
 import { gateModule } from "./gate/module.ts";
 import type { Hub } from "./hub.ts";
 import type { LinkMonitor } from "./linkMonitor.ts";
+import { speech } from "./speech/index.ts";
 import { telemetry } from "./telemetry/index.ts";
 
 export interface ServerContext {
@@ -22,4 +23,4 @@ export type ServerModule = (context: ServerContext) => void | (() => void);
 
 /** Features on top of the core. Each lives in its own folder and adds one line here. */
 // The gate comes before the drones, because they start claude through it.
-export const modules: ServerModule[] = [gateModule, drones, telemetry];
+export const modules: ServerModule[] = [gateModule, drones, speech, telemetry];

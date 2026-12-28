@@ -1,8 +1,20 @@
 import { Mic, MicOff, Volume2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { NATURAL_VOICES, VOICE_DOWNLOAD_MB } from "@edith/shared/speech";
 import type { ListenerState } from "./listener";
 import type { MicMeter } from "./micLevel";
-import { localVoices, pickVoice, savedVoice, saveVoice, speak } from "./speech";
+import {
+  downloadNatural,
+  localVoices,
+  naturalKey,
+  naturalStatus,
+  onNaturalChange,
+  pickNatural,
+  pickVoice,
+  savedVoice,
+  saveVoice,
+  speak,
+} from "./speech";
 import { useVoiceLink } from "./useVoiceLink";
 
 const STATE_TEXT: Record<ListenerState, string> = {
@@ -47,6 +59,8 @@ function Waveform({ meter }: { meter: MicMeter | null }) {
 function VoiceSelect() {
   const [voices, setVoices] = useState(localVoices);
   const [chosen, setChosen] = useState(savedVoice);
+  const natural = useSyncExternalStore(onNaturalChange, naturalStatus);
+  useEffect(() => setChosen(savedVoice()), [natural]);
   useEffect(() => {
     if (typeof speechSynthesis === "undefined") return;
     const update = () => setVoices(localVoices());
@@ -54,31 +68,66 @@ function VoiceSelect() {
     speechSynthesis.addEventListener("voiceschanged", update);
     return () => speechSynthesis.removeEventListener("voiceschanged", update);
   }, []);
-  if (voices.length === 0) {
-    return <p className="text-sm text-optic/70">No on-device voice is installed, so E.D.I.T.H. replies in text only.</p>;
-  }
-  const current = pickVoice(voices, chosen);
+
+  const naturalId = pickNatural(chosen, natural);
+  const current = naturalId ? naturalKey(naturalId) : (pickVoice(voices, chosen)?.voiceURI ?? "");
+  const usable = natural.state === "ready" || voices.length > 0;
   return (
-    <div className="flex gap-1">
-      <select
-        aria-label="E.D.I.T.H. voice"
-        className="min-w-0 flex-1 border border-ice/40 bg-lens px-1 py-1.5 text-sm text-optic"
-        value={current?.voiceURI ?? ""}
-        onChange={(e) => {
-          saveVoice(e.target.value);
-          setChosen(e.target.value);
-        }}
-      >
-        {!current && <option value="">Choose a voice</option>}
-        {voices.map((v) => (
-          <option key={v.voiceURI} value={v.voiceURI}>
-            {v.name} ({v.lang})
-          </option>
-        ))}
-      </select>
-      <button type="button" className={BUTTON} aria-label="Test voice" onClick={() => void speak("E.D.I.T.H. online.")}>
-        <Volume2 size={14} />
-      </button>
+    <div className="flex flex-col gap-1">
+      {natural.state === "absent" && (
+        <button type="button" className={BUTTON} onClick={downloadNatural}>
+          Get natural voices ({VOICE_DOWNLOAD_MB} MB)
+        </button>
+      )}
+      {natural.state === "absent" && natural.error && (
+        <p role="alert" className="text-sm text-crimson">
+          {natural.error}
+        </p>
+      )}
+      {natural.state === "downloading" && <p className="text-sm text-ice-soft">Downloading natural voices: {natural.percent}%</p>}
+      {natural.state === "loading" && <p className="text-sm text-ice-soft">Loading natural voices...</p>}
+      {!usable && <p className="text-sm text-optic/70">No on-device voice is installed, so E.D.I.T.H. replies in text only.</p>}
+      {usable && (
+        <div className="flex gap-1">
+          <select
+            aria-label="E.D.I.T.H. voice"
+            className="min-w-0 flex-1 border border-ice/40 bg-lens px-1 py-1.5 text-sm text-optic"
+            value={current}
+            onChange={(e) => {
+              saveVoice(e.target.value);
+              setChosen(e.target.value);
+            }}
+          >
+            {!current && <option value="">Choose a voice</option>}
+            {natural.state === "ready" && (
+              <optgroup label="Natural">
+                {NATURAL_VOICES.map((v) => (
+                  <option key={v.id} value={naturalKey(v.id)}>
+                    {v.name} ({v.detail})
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {voices.length > 0 && (
+              <optgroup label="This computer">
+                {voices.map((v) => (
+                  <option key={v.voiceURI} value={v.voiceURI}>
+                    {v.name} ({v.lang})
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+          <button
+            type="button"
+            className={BUTTON}
+            aria-label="Test voice"
+            onClick={() => void speak("Good evening, Operator. All systems are online.")}
+          >
+            <Volume2 size={14} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -137,13 +186,13 @@ export function VoicePanel() {
           {error}
         </p>
       )}
+      <VoiceSelect />
       <Option on={autoSend} onChange={setAutoSend}>
         Send spoken commands at once
       </Option>
       <Option on={spoken} onChange={setSpoken}>
         Speak replies
       </Option>
-      <VoiceSelect />
     </div>
   );
 }

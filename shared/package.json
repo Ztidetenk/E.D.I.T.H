@@ -7,6 +7,7 @@
     "./protocol": "./protocol.ts",
     "./gate": "./gate.ts",
     "./drones": "./drones.ts",
+    "./speech": "./speech.ts",
     "./telemetry": "./telemetry.ts"
   }
 }
