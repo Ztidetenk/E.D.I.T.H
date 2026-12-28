@@ -1,4 +1,4 @@
 export { VoicePanel } from "./VoicePanel";
-export { useVoice, type Voice, type VoiceOptions } from "./useVoice";
+export { hearFirst } from "./useVoiceLink";
 export { isSpeaking, onSpeakingChange, speak, stopSpeaking } from "./speech";
 export { isStandDown } from "./phrases";

@@ -6,6 +6,14 @@ import { reticle, setCommand, setHud } from "../lib/store";
 import { speak, stopSpeaking } from "./speech";
 import { useVoice } from "./useVoice";
 
+const firstEars = new Set<(text: string) => boolean>();
+
+/** Lets the confirmation gate hear each sentence before it is treated as a command. Returns an unsubscribe. */
+export function hearFirst(hear: (text: string) => boolean): () => void {
+  firstEars.add(hear);
+  return () => void firstEars.delete(hear);
+}
+
 function useSaved(key: string, fallback: boolean) {
   const [value, setValue] = useState(() => {
     const saved = localStorage.getItem(key);
@@ -30,10 +38,11 @@ export function useVoiceLink() {
       if (autoSend) submitCommand(text);
     },
     onStandDown: standDown,
+    onSentence: (text) => [...firstEars].some((hear) => hear(text)),
   });
   const { state, meter } = voice;
 
-  useEffect(() => setHud({ listening: state === "armed" || state === "talking" }), [state]);
+  useEffect(() => setHud({ listening: state === "armed" || state === "talking", microphone: state !== "off" }), [state]);
 
   useEffect(() => {
     if (!meter) return;

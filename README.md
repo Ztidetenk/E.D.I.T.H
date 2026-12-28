@@ -21,6 +21,20 @@ Then open http://127.0.0.1:5173. To change your operator name, working folder or
 
 New server features go in their own folder and add one line to `server/src/modules.ts`.
 
+## Drones
+
+A drone is a real terminal that runs `claude` or your shell. It belongs to the server, so it keeps running when you reload the page or close the Terminal Deck, and ends when the server stops. "Stand down all drones" stops every drone and what it started, and no other terminal on your computer. A program that detached itself completely from its drone is not found.
+
+Claude drones ask the confirmation gate before risky commands. Shell drones do not: they are plain terminals.
+
+## Voice
+
+Listening needs a browser that recognises speech on the device: desktop Chrome 139 or later, or desktop Firefox 160 or later. Edge works once it offers on-device recognition. Everywhere else, including the desktop overlay, listening stays off and the HUD says so. Speech never goes to a server, and only voices installed on your computer are offered for replies.
+
+Say "EDITH" and a command, or hold Alt+Space or the "Hold to talk" button. The command lands in the command bar for you to check, unless you turn on "Send spoken commands at once". "EDITH, stand down all drones" always works at once. The microphone is ignored while E.D.I.T.H. speaks.
+
+Windows can keep Alt+Space for its own window menu. If so, use the button.
+
 ## Login rules
 
 - `--bare` is never passed, because bare mode ignores the subscription login. Anthropic says it will become the default for `claude -p`. If the installed CLI lists a `--no-bare` flag, the server uses it. That flag name is a guess, since no opt-out is documented yet. Otherwise a rejected login is reported as `bare_mode`.
