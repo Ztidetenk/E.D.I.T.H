@@ -1,4 +1,8 @@
+import type { GateAllowedMessage } from '@edith/shared/gate';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import type { ServerModule } from '../modules.ts';
+import { AllowList } from './allowList.ts';
 import { ClaudeHookBridge, HOOK_PATH } from './claudeHook.ts';
 import { ConfirmationGate } from './confirmationGate.ts';
 
@@ -14,14 +18,16 @@ export function gateBridge(): ClaudeHookBridge {
 }
 
 export const gateModule: ServerModule = ({ app, hub, brain, config }) => {
-  const active = new ClaudeHookBridge(gate, () => `http://127.0.0.1:${config.port}`);
+  // In the home folder and not the working folder, where Claude may write without asking.
+  const allowList = new AllowList(config.allowedFile ?? join(homedir(), '.edith', 'allowed.json'));
+  const active = new ClaudeHookBridge(gate, () => `http://127.0.0.1:${config.port}`, allowList);
   bridge = active;
 
   // Claude calls this, not the HUD, so it carries its own secret for each launch.
   app.post(HOOK_PATH, active.handle);
 
   brain.extendLaunch(({ cliVersion }) => {
-    const launch = active.launch('HUD', cliVersion);
+    const launch = active.launch('HUD', cliVersion, { answerPermissions: true });
     return {
       args: launch.args,
       env: launch.env,
@@ -34,8 +40,17 @@ export const gateModule: ServerModule = ({ app, hub, brain, config }) => {
   });
 
   const unsubscribe = gate.subscribe((message) => hub.broadcast(message));
-  hub.onConnect((client) => client.send(gate.snapshot()));
+  const allowed = (): GateAllowedMessage => ({ type: 'gate.allowed', allowed: allowList.list() });
+  allowList.onChange(() => hub.broadcast(allowed()));
+  hub.onConnect((client) => {
+    client.send(gate.snapshot());
+    client.send(allowed());
+  });
   hub.handle('gate', (message) => {
+    if (message.type === 'gate.forget' && typeof message.id === 'string') {
+      allowList.remove(message.id);
+      return;
+    }
     // An answer can lose a race with a timeout. The HUD already got gate.resolved for that.
     gate.handleMessage(message);
   });

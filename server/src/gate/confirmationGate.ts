@@ -16,6 +16,9 @@ export interface ConfirmationRequest {
   action: string;
   reasons: string[];
   source: string;
+  title?: string;
+  note?: string;
+  remember?: string | null;
   /** Aborts the request when the caller goes away, e.g. its Claude process was killed. */
   signal?: AbortSignal;
 }
@@ -58,7 +61,10 @@ export class ConfirmationGate {
     const confirmation: PendingConfirmation = {
       id: randomUUID(),
       kind: request.kind,
-      action: request.action,
+      ...(request.title && { title: visible(request.title) }),
+      ...(request.note && { note: visible(request.note) }),
+      ...(request.remember !== undefined && { remember: request.remember }),
+      action: visible(request.action),
       reasons: request.reasons,
       source: request.source,
       createdAt,
@@ -85,14 +91,16 @@ export class ConfirmationGate {
   }
 
   /** Returns false when the id is unknown or was already settled. */
-  answer(id: string, decision: GateDecision, via: 'click' | 'voice'): boolean {
-    return this.settle(id, decision, via);
+  answer(id: string, decision: GateDecision, via: 'click' | 'voice', always = false): boolean {
+    // Only a question that offered it can be allowed for good. Risky commands never do.
+    if (always && (decision !== 'confirm' || !this.entries.get(id)?.confirmation.remember)) return false;
+    return this.settle(id, decision, via, always);
   }
 
   /** Validates and applies a raw message from a HUD socket. */
   handleMessage(message: unknown): boolean {
     if (!isGateAnswer(message)) return false;
-    return this.answer(message.id, message.decision, message.via);
+    return this.answer(message.id, message.decision, message.via, message.always);
   }
 
   /** Runs `run` only if the command is harmless or the person confirms it. */
@@ -150,12 +158,13 @@ export class ConfirmationGate {
     return { ran: true as const, value: await run() };
   }
 
-  private settle(id: string, decision: GateDecision, via: GateVia): boolean {
+  private settle(id: string, decision: GateDecision, via: GateVia, always = false): boolean {
     const entry = this.entries.get(id);
     if (!entry) return false;
     this.entries.delete(id);
-    entry.settle({ decision, via });
-    this.emit({ type: 'gate.resolved', id, decision, via });
+    const outcome: GateOutcome = { decision, via, ...(always && { always }) };
+    entry.settle(outcome);
+    this.emit({ type: 'gate.resolved', id, ...outcome });
     return true;
   }
 
@@ -170,6 +179,16 @@ export class ConfirmationGate {
   }
 }
 
+/** Spells out characters that are invisible or reverse the text, so the person reads what will run. */
+export function visible(text: string): string {
+  return text
+    .replace(/\r\n/g, '\n')
+    .replace(
+      /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g,
+      (char) => `\\u{${char.charCodeAt(0).toString(16)}}`,
+    );
+}
+
 function isGateAnswer(value: unknown): value is GateAnswerMessage {
   if (typeof value !== 'object' || value === null) return false;
   const message = value as Record<string, unknown>;
@@ -177,6 +196,7 @@ function isGateAnswer(value: unknown): value is GateAnswerMessage {
     message.type === 'gate.answer' &&
     typeof message.id === 'string' &&
     (message.decision === 'confirm' || message.decision === 'abort') &&
+    (message.always === undefined || typeof message.always === 'boolean') &&
     (message.via === 'click' || message.via === 'voice')
   );
 }

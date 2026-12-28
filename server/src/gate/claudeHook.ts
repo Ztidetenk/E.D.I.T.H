@@ -2,9 +2,11 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import type { AllowList } from './allowList.ts';
 import { classifyCommand } from './classify.ts';
 import type { ConfirmationGate } from './confirmationGate.ts';
+import { describePermission, foldCase, isInside, realPath } from './permission.ts';
 
 /** `onFailure: "block"` first shipped here. Older versions run the command if the hook fails. */
 export const MIN_CLAUDE_VERSION = '2.1.295';
@@ -31,6 +33,8 @@ export interface GatedLaunch {
 
 interface Launch {
   source: string;
+  /** Commands the person has just confirmed, in case Claude Code asks for permission as well. */
+  confirmed: Set<string>;
   armed: boolean;
   controller: AbortController;
 }
@@ -42,14 +46,20 @@ export class ClaudeHookBridge {
 
   private readonly gate: ConfirmationGate;
   private readonly serverUrl: () => string;
+  private readonly allowList: AllowList | null;
 
   /** `serverUrl` is this server as Claude reaches it, e.g. `http://127.0.0.1:3001`. */
-  constructor(gate: ConfirmationGate, serverUrl: () => string) {
+  constructor(gate: ConfirmationGate, serverUrl: () => string, allowList: AllowList | null = null) {
+    this.allowList = allowList;
     this.gate = gate;
     this.serverUrl = serverUrl;
   }
 
-  launch(source: string, claudeVersion: string): GatedLaunch {
+  /**
+   * With `answerPermissions`, whatever Claude Code would ask permission for is asked on the HUD.
+   * `claude -p` needs that, because it refuses otherwise. Terminals ask by themselves.
+   */
+  launch(source: string, claudeVersion: string, { answerPermissions = false } = {}): GatedLaunch {
     if (!isSupportedClaudeVersion(claudeVersion)) {
       throw new Error(
         `Claude Code ${MIN_CLAUDE_VERSION} or later is needed for the confirmation gate (found "${claudeVersion}"). Run: claude update`,
@@ -58,8 +68,8 @@ export class ClaudeHookBridge {
     const id = randomUUID();
     const token = randomBytes(32).toString('hex');
     const file = join(this.dir, `${id}.json`);
-    writeFileSync(file, JSON.stringify(this.settings()), { mode: 0o600 });
-    const launch: Launch = { source, armed: false, controller: new AbortController() };
+    writeFileSync(file, JSON.stringify(this.settings(answerPermissions)), { mode: 0o600 });
+    const launch: Launch = { source, confirmed: new Set(), armed: false, controller: new AbortController() };
     this.launches.set(token, launch);
     return {
       id,
@@ -86,7 +96,7 @@ export class ClaudeHookBridge {
       const input = JSON.parse(await readBody(req)) as HookInput;
       launch.armed = true;
       const signal = AbortSignal.any([gone.signal, launch.controller.signal]);
-      send(res, 200, await this.decide(input, launch.source, signal));
+      send(res, 200, await this.decide(input, launch, signal));
     } catch (error) {
       // Any non-2xx answer blocks the command, because the hook sets onFailure to "block".
       console.error('[gate] hook request failed', error);
@@ -100,12 +110,15 @@ export class ClaudeHookBridge {
     rmSync(this.dir, { recursive: true, force: true });
   }
 
-  private async decide(input: HookInput, source: string, signal: AbortSignal): Promise<object> {
+  private async decide(input: HookInput, launch: Launch, signal: AbortSignal): Promise<object> {
+    const { source } = launch;
     const event = input.hook_event_name;
     if (event === 'UserPromptSubmit') return {};
+    if (event === 'PermissionRequest') return this.decidePermission(input, launch, signal);
     if (event !== 'PreToolUse' && event !== 'PreSkillShellCommand') {
       throw new Error(`unexpected hook event ${String(event)}`);
     }
+    if (/^(Write|Edit|NotebookEdit)$/.test(input.tool_name ?? '')) return this.guardAllowList(input);
     const command = input.tool_input?.command;
     if (typeof command !== 'string') {
       // Monitor can also open a socket, which has no command to check.
@@ -115,20 +128,64 @@ export class ClaudeHookBridge {
     const reasons = classifyCommand(command, input.tool_name === 'PowerShell' ? 'powershell' : 'posix');
     if (reasons.length === 0) return {};
 
+    launch.confirmed.delete(command);
     const outcome = await this.gate.request({ kind: 'command', action: command, reasons, source, signal });
     const confirmed = outcome.decision === 'confirm';
+    if (confirmed) launch.confirmed.add(command);
     return {
       hookSpecificOutput: {
         hookEventName: event,
         permissionDecision: confirmed ? 'allow' : 'deny',
         permissionDecisionReason: confirmed
           ? 'The operator confirmed this command on the HUD.'
-          : `Not run. ${ABORT_REASONS[outcome.via] ?? 'The operator aborted it.'} Do not retry it or work around it.`,
+          : refusal(outcome.via),
       },
     };
   }
 
-  private settings(): object {
+  private async decidePermission(input: HookInput, launch: Launch, signal: AbortSignal): Promise<object> {
+    const tool = input.tool_name;
+    if (!tool) throw new Error('hook input had no tool');
+    const { source } = launch;
+    if (tool === 'AskUserQuestion' || tool === 'ExitPlanMode') {
+      return permissionAnswer('The HUD cannot show this. Put it in your reply, and the operator will answer there.');
+    }
+    const details = input.tool_input ?? {};
+    const command = typeof details.command === 'string' ? details.command : null;
+    if (command !== null && launch.confirmed.delete(command)) return permissionAnswer(null);
+
+    const permission = describePermission(tool, details, input.cwd ?? process.cwd());
+    // PreToolUse has already asked about risky commands. If one still gets here, it is never remembered.
+    const risks = command === null ? [] : classifyCommand(command, tool === 'PowerShell' ? 'powershell' : 'posix');
+    if (risks.length > 0) {
+      const { decision, via } = await this.gate.request({ kind: 'command', action: command!, reasons: risks, source, signal });
+      return permissionAnswer(decision === 'confirm' ? null : refusal(via));
+    }
+    if (this.allowList?.covers(permission)) return permissionAnswer(null);
+
+    const { title, action, note, reasons, rule } = permission;
+    const remember = this.allowList && rule ? rule.covers : null;
+    const outcome = await this.gate.request({ kind: 'permission', title, action, note, reasons, remember, source, signal });
+    if (outcome.always) this.allowList?.add(permission);
+    return permissionAnswer(outcome.decision === 'confirm' ? null : refusal(outcome.via));
+  }
+
+  /** Claude may edit files in its folder without asking, but never the list of what it may do. */
+  private guardAllowList(input: HookInput): object {
+    const file = input.tool_input?.file_path ?? input.tool_input?.notebook_path;
+    if (!this.allowList || typeof file !== 'string') return {};
+    const target = foldCase(realPath(resolve(input.cwd ?? '.', file)));
+    if (!isInside(target, foldCase(realPath(dirname(this.allowList.file))))) return {};
+    return {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: 'Only the operator can change what is always allowed, on the HUD.',
+      },
+    };
+  }
+
+  private settings(answerPermissions: boolean): object {
     const hook = {
       type: 'http',
       url: `${this.serverUrl()}${HOOK_PATH}`,
@@ -144,12 +201,30 @@ export class ClaudeHookBridge {
       // Overrides a project that turns hooks off.
       disableAllHooks: false,
       hooks: {
-        PreToolUse: [{ matcher: 'Bash|PowerShell|Monitor', hooks: [waiting] }],
+        PreToolUse: [
+          { matcher: 'Bash|PowerShell|Monitor', hooks: [waiting] },
+          ...(answerPermissions ? [{ matcher: 'Write|Edit|NotebookEdit', hooks: [{ ...hook, timeout: 10 }] }] : []),
+        ],
+        ...(answerPermissions && { PermissionRequest: [{ hooks: [waiting] }] }),
         PreSkillShellCommand: [{ matcher: 'Bash|PowerShell', hooks: [waiting] }],
         UserPromptSubmit: [{ hooks: [{ ...hook, timeout: 10 }] }],
       },
     };
   }
+}
+
+function refusal(via: string): string {
+  return `Not run. ${ABORT_REASONS[via] ?? 'The operator said no.'} Do not retry it or work around it. Carry on with what you can, and say what is missing.`;
+}
+
+/** Null allows the call. A message denies it and is read by Claude. */
+function permissionAnswer(denial: string | null): object {
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PermissionRequest',
+      decision: denial === null ? { behavior: 'allow' } : { behavior: 'deny', message: denial },
+    },
+  };
 }
 
 const ABORT_REASONS: Record<string, string> = {
@@ -161,7 +236,8 @@ const ABORT_REASONS: Record<string, string> = {
 interface HookInput {
   hook_event_name?: string;
   tool_name?: string;
-  tool_input?: { command?: unknown };
+  tool_input?: Record<string, unknown>;
+  cwd?: string;
 }
 
 /** Hooks do not run with these flags, so the gate would be silently missing. */

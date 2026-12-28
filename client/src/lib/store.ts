@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { AllowedAction } from "@edith/shared/gate";
 import type { LinkStatus } from "@edith/shared/protocol";
 import type { BrainRoute } from "@edith/shared/protocol";
 import { isTier, type Tier } from "@edith/shared/routing";
@@ -16,7 +17,7 @@ export interface Exchange {
   hud: string | null;
   status: "running" | "done" | "error" | "cancelled";
   error?: string;
-  /** Tool calls refused because nobody could approve them. */
+  /** Tool calls that did not run, because the operator said no or nobody answered. */
   denied?: { name: string; target: string }[];
   startedAt: number;
 }
@@ -58,6 +59,8 @@ export interface HudState {
   speaking: boolean;
   /** Set to an action's name to lock the core crimson. */
   gate: string | null;
+  /** What the operator allowed from now on. Empty until the server sends the list. */
+  allowed: AllowedAction[];
   /** The model tier picked by hand. null lets the server choose for each command. */
   pick: Tier | null;
   /** In automatic routing, lets Haiku decide when the wording is unclear. */
@@ -122,6 +125,7 @@ let state: HudState = {
   listening: false,
   speaking: false,
   gate: null,
+  allowed: [],
   pick: isTier(savedPick) ? savedPick : null,
   classify: saved("edith.classify") === "on",
   route: null,

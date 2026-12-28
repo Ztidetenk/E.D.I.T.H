@@ -1,4 +1,4 @@
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import DecryptedText from "@/components/reactbits/DecryptedText";
@@ -201,5 +201,25 @@ export function Menu({
           document.body,
         )}
     </>
+  );
+}
+
+/** An icon button that opens a small panel under it. A click elsewhere or Esc closes it. */
+export function Popover({ label, icon: Icon, className, children }: { label: string; icon: LucideIcon; className: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
+    addEventListener("pointerdown", away, true);
+    return () => removeEventListener("pointerdown", away, true);
+  }, [open]);
+  return (
+    <div ref={root} className="relative" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+      <button type="button" className="icon-btn" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(!open)}>
+        <Icon />
+      </button>
+      {open && <div className={`menu glass glass-solid absolute top-full right-0 z-50 mt-2 ${className}`}>{children}</div>}
+    </div>
   );
 }
