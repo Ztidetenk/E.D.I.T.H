@@ -40,7 +40,7 @@ export const gateModule: ServerModule = ({ app, hub, brain, config }) => {
   });
 
   const unsubscribe = gate.subscribe((message) => hub.broadcast(message));
-  const allowed = (): GateAllowedMessage => ({ type: 'gate.allowed', allowed: allowList.list() });
+  const allowed = (): GateAllowedMessage => ({ type: 'gate.allowed', allowed: allowList.list(), auto: allowList.auto });
   allowList.onChange(() => hub.broadcast(allowed()));
   hub.onConnect((client) => {
     client.send(gate.snapshot());
@@ -49,6 +49,14 @@ export const gateModule: ServerModule = ({ app, hub, brain, config }) => {
   hub.handle('gate', (message) => {
     if (message.type === 'gate.forget' && typeof message.id === 'string') {
       allowList.remove(message.id);
+      return;
+    }
+    if (message.type === 'gate.auto' && typeof message.on === 'boolean') {
+      allowList.setAuto(message.on);
+      // Also answers what is already waiting, but never the crimson lock.
+      if (message.on) {
+        for (const { id, kind } of gate.pending()) if (kind === 'permission') gate.answer(id, 'confirm', 'click');
+      }
       return;
     }
     // An answer can lose a race with a timeout. The HUD already got gate.resolved for that.

@@ -161,7 +161,7 @@ export class ClaudeHookBridge {
       const { decision, via } = await this.gate.request({ kind: 'command', action: command!, reasons: risks, source, signal });
       return permissionAnswer(decision === 'confirm' ? null : refusal(via));
     }
-    if (this.allowList?.covers(permission)) return permissionAnswer(null);
+    if (this.allowList?.auto || this.allowList?.covers(permission)) return permissionAnswer(null);
 
     const { title, action, note, reasons, rule } = permission;
     const remember = this.allowList && rule ? rule.covers : null;

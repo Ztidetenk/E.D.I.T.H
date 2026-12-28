@@ -134,6 +134,8 @@ Claude Code asks before it runs most commands, writes outside the working folder
 - A file: that one file. A web page: that exact address.
 - Not offered for risky commands, MCP tools, commands with variables or code from the internet, or files in dot folders and system folders.
 
+**Auto-approve**, a switch under the same button, answers all these questions with yes, also while you are away. It stays on after a restart, and the shield turns amber while it is on. Risky commands still wait on the crimson lock, and stay undone if nobody confirms within 5 minutes. With it on, nobody checks a script, a web address or a message to an outside tool before it goes ahead.
+
 The list is in `.edith/allowed.json` in your home folder. The server reads it only when it starts, and Claude's file tools cannot change it.
 
 To gate something else on the server, use `gate.runCommand` or `gate.runProtocol` from `server/src/gate/module.ts`.

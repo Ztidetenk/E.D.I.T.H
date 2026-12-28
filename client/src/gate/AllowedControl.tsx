@@ -1,13 +1,29 @@
-import { ShieldCheck, X } from 'lucide-react';
-import { Popover } from '../components/ui';
+import { ShieldCheck, ShieldOff, X } from 'lucide-react';
+import { Popover, Switch } from '../components/ui';
 import { sendMessage } from '../lib/link';
 import { useHud } from '../lib/store';
 
-/** Everything the person allowed from now on, each with a button to take it back. */
+/** The auto-approve switch, and everything the person always allows, each with a button to take it back. */
 export function AllowedControl() {
   const allowed = useHud((hud) => hud.allowed);
+  const auto = useHud((hud) => hud.autoApprove);
   return (
-    <Popover label="Always allowed" icon={ShieldCheck} className="w-96 max-w-[90vw] py-3 pr-2 pl-3.5">
+    <Popover
+      label={auto ? 'Approvals: auto-approve is on' : 'Approvals'}
+      icon={auto ? ShieldOff : ShieldCheck}
+      buttonClass={auto ? 'bg-amber/15! text-amber!' : ''}
+      className="w-96 max-w-[90vw] py-3 pr-2 pl-3.5"
+    >
+      <div className="mb-3 border-b border-white/[0.06] pr-2 pb-3">
+        <Switch on={auto} onChange={(on) => sendMessage({ type: 'gate.auto', on })}>
+          Auto-approve
+        </Switch>
+        <p className={`mt-1 text-[0.6875rem] leading-relaxed ${auto ? 'text-amber' : 'text-slate-500'}`}>
+          {auto
+            ? 'She runs scripts, writes any file, opens web pages and uses your connected tools without asking. Risky commands still wait for you.'
+            : 'She asks before each new action. Turn this on to let her work while you are away.'}
+        </p>
+      </div>
       <p className="micro mb-2">Always allowed</p>
       {allowed.length === 0 ? (
         <p className="pr-2 text-xs leading-relaxed text-slate-400">

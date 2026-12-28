@@ -205,7 +205,19 @@ export function Menu({
 }
 
 /** An icon button that opens a small panel under it. A click elsewhere or Esc closes it. */
-export function Popover({ label, icon: Icon, className, children }: { label: string; icon: LucideIcon; className: string; children: ReactNode }) {
+export function Popover({
+  label,
+  icon: Icon,
+  className,
+  buttonClass = "",
+  children,
+}: {
+  label: string;
+  icon: LucideIcon;
+  className: string;
+  buttonClass?: string;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -216,7 +228,7 @@ export function Popover({ label, icon: Icon, className, children }: { label: str
   }, [open]);
   return (
     <div ref={root} className="relative" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
-      <button type="button" className="icon-btn" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(!open)}>
+      <button type="button" className={`icon-btn ${buttonClass}`} aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(!open)}>
         <Icon />
       </button>
       {open && <div className={`menu glass glass-solid absolute top-full right-0 z-50 mt-2 ${className}`}>{children}</div>}
