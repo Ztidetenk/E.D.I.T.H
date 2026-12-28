@@ -2,6 +2,7 @@ import type { Express } from "express";
 import type { Access } from "./access.ts";
 import type { Config } from "./config.ts";
 import type { EdithBrain } from "./edithBrain.ts";
+import { fileFeed } from "./files/fileFeed.ts";
 import type { Hub } from "./hub.ts";
 
 export interface ServerContext {
@@ -16,4 +17,4 @@ export interface ServerContext {
 export type ServerModule = (context: ServerContext) => void | (() => void);
 
 /** Features on top of the core. Each lives in its own folder and adds one line here. */
-export const modules: ServerModule[] = [];
+export const modules: ServerModule[] = [fileFeed];

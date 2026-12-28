@@ -49,7 +49,16 @@ export interface BrainPrompt {
   sessionId?: string;
   /** Continue the most recent session in the working folder. */
   continueLatest?: boolean;
+  /** A camera or screen frame to look at together with the text. */
+  frame?: VisionFrame;
 }
+export interface VisionFrame {
+  mediaType: "image/jpeg" | "image/png" | "image/webp";
+  /** Base64, without the "data:...;base64," part. At most MAX_FRAME_LENGTH characters. */
+  data: string;
+}
+/** Anthropic rejects larger images. A 1080p JPEG frame is far below this. */
+export const MAX_FRAME_LENGTH = 5_000_000;
 export interface BrainCancel {
   type: "brain.cancel";
   requestId: string;
@@ -133,6 +142,14 @@ export interface ProtocolError {
   type: "error";
   message: string;
 }
+/** Files that changed in Claude's working folder, for the Intel Feed. Sent at most 4 times a second. */
+export interface FilesChanged {
+  type: "files.changed";
+  /** Paths are relative to the working folder and use forward slashes. */
+  changes: { kind: "added" | "changed" | "removed"; path: string }[];
+  /** How many further changes were left out of this message. */
+  omitted: number;
+}
 export type BrainEvent =
   | BrainStart
   | BrainSession
@@ -142,4 +159,4 @@ export type BrainEvent =
   | BrainRetry
   | BrainResult
   | BrainError;
-export type CoreServerMessage = Hello | StatusChanged | BrainEvent | ProtocolError;
+export type CoreServerMessage = Hello | StatusChanged | BrainEvent | FilesChanged | ProtocolError;

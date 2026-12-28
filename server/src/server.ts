@@ -1,6 +1,13 @@
 import { createServer } from "node:http";
 import express from "express";
-import type { BrainCancel, BrainError, BrainPrompt, CoreServerMessage } from "@edith/shared/protocol";
+import {
+  type BrainCancel,
+  type BrainError,
+  type BrainPrompt,
+  type CoreServerMessage,
+  MAX_FRAME_LENGTH,
+  type VisionFrame,
+} from "@edith/shared/protocol";
 import { createAccess } from "./access.ts";
 import type { Config } from "./config.ts";
 import { EdithBrain } from "./edithBrain.ts";
@@ -72,7 +79,7 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
 }
 
 function readPrompt(message: Message): BrainPrompt {
-  const { requestId, text, sessionId, continueLatest } = message;
+  const { requestId, text, sessionId, continueLatest, frame } = message;
   if (typeof requestId !== "string" || !requestId) throw new Error("brain.prompt needs a requestId.");
   if (typeof text !== "string") throw new Error("brain.prompt needs text.");
   if (sessionId != null && typeof sessionId !== "string") throw new Error("sessionId must be a string.");
@@ -82,7 +89,20 @@ function readPrompt(message: Message): BrainPrompt {
     text,
     ...(sessionId ? { sessionId } : {}),
     continueLatest: continueLatest === true,
+    ...(frame != null ? { frame: readFrame(frame) } : {}),
   };
+}
+
+function readFrame(value: unknown): VisionFrame {
+  const { mediaType, data } = value as Partial<Record<keyof VisionFrame, unknown>>;
+  if (mediaType !== "image/jpeg" && mediaType !== "image/png" && mediaType !== "image/webp") {
+    throw new Error("The vision frame must be a JPEG, PNG or WebP image.");
+  }
+  if (typeof data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
+    throw new Error("The vision frame must be base64 without a data: prefix.");
+  }
+  if (data.length > MAX_FRAME_LENGTH) throw new Error("The vision frame is too large. Send a smaller image.");
+  return { mediaType, data };
 }
 
 function readCancel(message: Message): BrainCancel {
