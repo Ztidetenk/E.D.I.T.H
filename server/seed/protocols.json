@@ -1,0 +1,38 @@
+{
+  "protocols": [
+    {
+      "id": "DEV_WORKSPACE",
+      "name": "Dev Workspace",
+      "description": "Deploys a Claude drone and a shell drone side by side.",
+      "steps": [{ "drone": "claude" }, { "drone": "shell" }]
+    },
+    {
+      "id": "REPO_AUDIT",
+      "name": "Repo Audit",
+      "description": "Reviews the working folder and reports problems. Changes nothing.",
+      "steps": [
+        {
+          "prompt": "Repo Audit protocol. Audit the code in the working folder without changing any file. Look for bugs, missing error handling, untested code, outdated documentation, and credentials that were committed by mistake. Name the file that holds a credential, but never print its value. List the findings from most to least serious, each with its file and line, and finish with the three to fix first."
+        }
+      ]
+    },
+    {
+      "id": "QUICK_FIX",
+      "name": "Quick Fix",
+      "description": "Deploys a Claude drone that finds the first failing check and fixes it.",
+      "requireConfirmation": true,
+      "steps": [
+        {
+          "drone": "claude",
+          "prompt": "Quick Fix protocol. Find this project's own checks (type check, lint, tests) and run them. If one fails, fix the cause of the first failure with the smallest change that works, then run that check again. Do not commit. If everything passes, say so and change nothing."
+        }
+      ]
+    },
+    {
+      "id": "SYSTEM_STATUS",
+      "name": "System Status",
+      "description": "Reads out this computer's load, the Claude login, drones and open directives.",
+      "steps": [{ "report": "system" }]
+    }
+  ]
+}

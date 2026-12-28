@@ -3,5 +3,14 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "exports": { "./protocol": "./protocol.ts" }
+  "exports": {
+    "./protocol": "./protocol.ts",
+    "./gate": "./gate.ts",
+    "./drones": "./drones.ts",
+    "./routing": "./routing.ts",
+    "./speech": "./speech.ts",
+    "./telemetry": "./telemetry.ts",
+    "./protocols": "./protocols.ts",
+    "./vault": "./vault.ts"
+  }
 }

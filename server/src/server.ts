@@ -1,12 +1,21 @@
 import { createServer } from "node:http";
 import express from "express";
-import type { BrainCancel, BrainError, BrainPrompt, CoreServerMessage } from "@edith/shared/protocol";
+import {
+  type BrainCancel,
+  type BrainError,
+  type BrainPrompt,
+  type CoreServerMessage,
+  MAX_FRAME_LENGTH,
+  type VisionFrame,
+} from "@edith/shared/protocol";
+import { isTier } from "@edith/shared/routing";
 import { createAccess } from "./access.ts";
 import type { Config } from "./config.ts";
 import { EdithBrain } from "./edithBrain.ts";
 import { Hub, type Message } from "./hub.ts";
 import { LinkMonitor } from "./linkMonitor.ts";
 import type { ServerModule } from "./modules.ts";
+import { pruneFrames } from "./visionFrames.ts";
 
 export interface RunningServer {
   close(): Promise<void>;
@@ -24,8 +33,11 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
   const http = createServer(app);
   const hub = new Hub(http, access);
   const broadcast = (message: CoreServerMessage) => hub.broadcast(message);
-  const link = new LinkMonitor(config.claudeBin, config.workdir, (status) => broadcast({ type: "status", status }));
-  const brain = new EdithBrain(link, config.workdir, config.operatorName, broadcast);
+  const link = new LinkMonitor(config.claudeBin, config.workdir, (status) => {
+    broadcast({ type: "status", status });
+    brain.prepare();
+  });
+  const brain: EdithBrain = new EdithBrain(link, config.workdir, config.operatorName, broadcast);
 
   app.get("/api/status", (_req, res) => void res.json(link.status));
   hub.onConnect((client) => {
@@ -52,19 +64,23 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
     }
   });
 
-  const cleanups = modules.map((setUp) => setUp({ app, hub, brain, access, config }));
+  const cleanups = modules.map((setUp) => setUp({ app, hub, brain, link, access, config }));
 
   await new Promise<void>((resolve, reject) => {
     http.once("error", reject);
     http.listen(config.port, "127.0.0.1", resolve);
   });
   void link.refresh();
+  pruneFrames();
+  const pruning = setInterval(pruneFrames, 60_000);
+  pruning.unref();
 
   return {
     close: async () => {
       for (const cleanup of cleanups) cleanup?.();
       brain.stop();
       link.stop();
+      clearInterval(pruning);
       hub.close();
       await new Promise((resolve) => http.close(resolve));
     },
@@ -72,17 +88,33 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
 }
 
 function readPrompt(message: Message): BrainPrompt {
-  const { requestId, text, sessionId, continueLatest } = message;
+  const { requestId, text, sessionId, continueLatest, tier, frame } = message;
   if (typeof requestId !== "string" || !requestId) throw new Error("brain.prompt needs a requestId.");
   if (typeof text !== "string") throw new Error("brain.prompt needs text.");
   if (sessionId != null && typeof sessionId !== "string") throw new Error("sessionId must be a string.");
+  if (tier != null && !isTier(tier)) throw new Error("tier must be FAST, SEARCH or HEAVY.");
   return {
     type: "brain.prompt",
     requestId,
     text,
     ...(sessionId ? { sessionId } : {}),
     continueLatest: continueLatest === true,
+    ...(tier ? { tier } : {}),
+    classify: message.classify === true,
+    ...(frame != null ? { frame: readFrame(frame) } : {}),
   };
+}
+
+function readFrame(value: unknown): VisionFrame {
+  const { mediaType, data } = value as Partial<Record<keyof VisionFrame, unknown>>;
+  if (mediaType !== "image/jpeg" && mediaType !== "image/png" && mediaType !== "image/webp") {
+    throw new Error("The vision frame must be a JPEG, PNG or WebP image.");
+  }
+  if (typeof data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
+    throw new Error("The vision frame must be base64 without a data: prefix.");
+  }
+  if (data.length > MAX_FRAME_LENGTH) throw new Error("The vision frame is too large. Send a smaller image.");
+  return { mediaType, data };
 }
 
 function readCancel(message: Message): BrainCancel {

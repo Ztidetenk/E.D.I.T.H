@@ -1,0 +1,119 @@
+.gate {
+  --gate-crimson: #ef4444;
+  --gate-white: #f0f9ff;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: radial-gradient(circle at center, rgb(239 68 68 / 0.05), rgb(40 4 8 / 0.5));
+  box-shadow: inset 0 0 9rem rgb(239 68 68 / 0.16);
+  /* The rest of the HUD stays usable, above all the button that stands down all drones. */
+  pointer-events: none;
+}
+
+.gate__panel {
+  box-sizing: border-box;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: min(36rem, 100%);
+  max-height: 100%;
+  padding: 1.375rem 1.5rem;
+  border: 1px solid rgb(239 68 68 / 0.45);
+  border-radius: 1rem;
+  background: linear-gradient(180deg, rgb(239 68 68 / 0.1), transparent 45%), rgb(9 5 9 / 0.94);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 0 5rem rgb(239 68 68 / 0.25), 0 1.5rem 4rem rgb(0 0 0 / 0.6);
+  color: var(--gate-white);
+  font-family: Inter, sans-serif;
+  animation: arrive 0.4s var(--snap);
+  --from: 0 1rem;
+}
+/* Focus starts here for screen readers, but there is nothing to press. */
+.gate .gate__panel:focus-visible {
+  outline: none;
+}
+
+.gate__header,
+.gate__footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+.gate__header h2 {
+  margin: 0;
+  color: #f87171;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-shadow: 0 0 1rem rgb(239 68 68 / 0.6);
+}
+.gate__header span,
+.gate__footer {
+  color: rgb(240 249 255 / 0.72);
+  font-size: 0.75rem;
+}
+.gate__footer span:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
+.gate__action {
+  margin: 0;
+  min-height: 3em;
+  max-height: 40vh;
+  overflow: auto;
+  padding: 0.75rem 1rem;
+  border: 1px solid rgb(255 255 255 / 0.07);
+  border-radius: 0.625rem;
+  background: rgb(0 0 0 / 0.4);
+  font: 0.8125rem/1.6 'JetBrains Mono', ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.gate__reasons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.gate__buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.gate__buttons button {
+  min-height: 2.75rem;
+  border: 1px solid rgb(240 249 255 / 0.35);
+  border-radius: 0.625rem;
+  background: rgb(240 249 255 / 0.04);
+  transition: background 0.18s, box-shadow 0.18s;
+  color: var(--gate-white);
+  font: 600 0.8125rem/1 Inter, sans-serif;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+}
+.gate__buttons .gate__confirm {
+  border-color: var(--gate-crimson);
+  background: #b91c1c;
+}
+.gate__buttons .gate__abort:hover {
+  background: rgb(240 249 255 / 0.12);
+}
+.gate__buttons .gate__confirm:hover:enabled {
+  background: #dc2626;
+  box-shadow: 0 0 1.8rem rgb(239 68 68 / 0.5);
+}
+.gate__buttons button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.gate__buttons button:focus-visible,
+.gate__action:focus-visible {
+  outline: 2px solid var(--gate-white);
+  outline-offset: 2px;
+}

@@ -4,6 +4,8 @@
  * "drone", "telemetry") keep their types in their own files here.
  */
 
+import type { Tier } from "./routing.ts";
+
 export type LinkState =
   /** Signed in with a claude.ai account. Prompts will run. */
   | "ready"
@@ -36,6 +38,8 @@ export type BrainErrorCode =
   | "wrong_auth"
   /** The login works, but `claude -p` ignored it: this CLI version probably defaults to bare mode. */
   | "bare_mode"
+  /** Claude Code printed nothing for too long. */
+  | "timeout"
   | "failed";
 
 // HUD -> server
@@ -49,7 +53,20 @@ export interface BrainPrompt {
   sessionId?: string;
   /** Continue the most recent session in the working folder. */
   continueLatest?: boolean;
+  /** The model picked on the HUD. Without it the server chooses one. */
+  tier?: Tier;
+  /** Let Haiku decide when the wording does not make the choice clear. */
+  classify?: boolean;
+  /** A camera or screen frame to look at together with the text. */
+  frame?: VisionFrame;
 }
+export interface VisionFrame {
+  mediaType: "image/jpeg" | "image/png" | "image/webp";
+  /** Base64, without the "data:...;base64," part. At most MAX_FRAME_LENGTH characters. */
+  data: string;
+}
+/** The spec asks for frames up to 1280 pixels wide, which stay far below this. */
+export const MAX_FRAME_LENGTH = 5_000_000;
 export interface BrainCancel {
   type: "brain.cancel";
   requestId: string;
@@ -77,6 +94,15 @@ export interface BrainStart {
   type: "brain.start";
   requestId: string;
   prompt: string;
+}
+/** Which model answers, and why. Comes right after brain.start. */
+export interface BrainRoute {
+  type: "brain.route";
+  requestId: string;
+  tier: Tier;
+  model: string;
+  effort: string;
+  reason: string;
 }
 export interface BrainSession {
   type: "brain.session";
@@ -120,6 +146,8 @@ export interface BrainResult {
   hud: string | null;
   /** The answer in Markdown, without the <hud> blocks. */
   text: string;
+  /** Tool calls that were refused because nobody could approve them. */
+  denied: { name: string; target: string }[];
   durationMs: number;
 }
 export interface BrainError {
@@ -133,8 +161,31 @@ export interface ProtocolError {
   type: "error";
   message: string;
 }
+/** Files that changed in Claude's working folder, for the Intel Feed. Sent at most 4 times a second. */
+export interface FilesChanged {
+  type: "files.changed";
+  /** Paths are relative to the working folder and use forward slashes. */
+  changes: { kind: "added" | "changed" | "removed"; path: string }[];
+  /** How many further changes were left out of this message. */
+  omitted: number;
+}
+/** A whole <hud> block arrived, so it can be spoken before the reply is finished. A later one replaces it. */
+export interface BrainHud {
+  type: "brain.hud";
+  requestId: string;
+  hud: string;
+}
+/** Where the time of a finished run went, as one line to read or send to someone. */
+export interface BrainTiming {
+  type: "brain.timing";
+  requestId: string;
+  line: string;
+}
 export type BrainEvent =
+  | BrainHud
+  | BrainTiming
   | BrainStart
+  | BrainRoute
   | BrainSession
   | BrainDelta
   | BrainTool
@@ -142,4 +193,4 @@ export type BrainEvent =
   | BrainRetry
   | BrainResult
   | BrainError;
-export type CoreServerMessage = Hello | StatusChanged | BrainEvent | ProtocolError;
+export type CoreServerMessage = Hello | StatusChanged | BrainEvent | FilesChanged | ProtocolError;

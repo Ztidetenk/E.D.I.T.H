@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -6,7 +7,10 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { WebSocket } from "ws";
 import type { CoreServerMessage } from "@edith/shared/protocol";
+import type { LaunchExtension } from "../src/edithBrain.ts";
+import type { ServerModule } from "../src/modules.ts";
 import { type RunningServer, startServer } from "../src/server.ts";
+import { pruneFrames } from "../src/visionFrames.ts";
 
 const fake = fileURLToPath(new URL("./fixtures/fake-claude.js", import.meta.url));
 const SESSION = "22222222-2222-4222-8222-222222222222";
@@ -27,12 +31,14 @@ afterEach(async () => {
   for (const name of ["FAKE_CLAUDE", "FAKE_CLAUDE_LOG", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK"]) {
     delete process.env[name];
   }
-  rmSync(dir, { recursive: true, force: true });
+  // Windows locks the folder until a child that was working in it has fully exited.
+  // rmSync gave up at once there, in spite of maxRetries.
+  await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-async function start(scenario = "ok", claudeBin = fake) {
+async function start(scenario = "ok", claudeBin = fake, modules: ServerModule[] = []) {
   process.env.FAKE_CLAUDE = scenario;
-  server = await startServer({ port, clientPort, operatorName: "Peter", workdir: dir, claudeBin }, []);
+  server = await startServer({ port, clientPort, operatorName: "Peter", workdir: dir, claudeBin, vaultPath: dir, protocolsFile: path.join(dir, "protocols.json") }, modules);
   return connect();
 }
 
@@ -73,13 +79,13 @@ test("streams a prompt back over the WebSocket", async () => {
   expect(result).toMatchObject({ requestId: "r1", hud: "Scan complete.", text: "You said scan this" });
   const types = hud.received.map((m) => m.type).filter((type) => type.startsWith("brain."));
   expect(types).toEqual([
-    "brain.start", "brain.session", "brain.tool", "brain.toolResult",
-    "brain.delta", "brain.delta", "brain.delta", "brain.result",
+    "brain.start", "brain.route", "brain.session", "brain.tool", "brain.toolResult",
+    "brain.delta", "brain.delta", "brain.hud", "brain.delta", "brain.timing", "brain.result",
   ]);
   expect(hud.received.find(is("brain.tool"))).toMatchObject({ name: "Read", target: "a.txt" });
 });
 
-test("never passes --bare, and keeps the prompt and credentials out", async () => {
+test("starts claude with the right arguments and no credentials", async () => {
   process.env.ANTHROPIC_API_KEY = "sk-secret";
   process.env.CLAUDE_CODE_USE_BEDROCK = "1";
   const hud = await start();
@@ -89,6 +95,7 @@ test("never passes --bare, and keeps the prompt and credentials out", async () =
   const { args, env } = spawned();
   expect(args).not.toContain("--bare");
   expect(args).not.toContain("scan this");
+  expect(args[args.indexOf("--allowed-tools") + 1]).toBe("WebSearch");
   expect(env).not.toHaveProperty("ANTHROPIC_API_KEY");
   expect(env).not.toHaveProperty("CLAUDE_CODE_USE_BEDROCK");
 });
@@ -112,10 +119,48 @@ test("resumes a session and continues the latest one", async () => {
   expect(spawned().args.at(-1)).toBe("--continue");
 });
 
+test("passes the model picked on the HUD to claude", async () => {
+  process.env.CLAUDE_CODE_EFFORT_LEVEL = "max";
+  const hud = await start();
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "fix the bug", tier: "FAST" });
+  await hud.until(is("brain.result"));
+  delete process.env.CLAUDE_CODE_EFFORT_LEVEL;
+  const { args, env } = spawned();
+  expect(args[args.indexOf("--model") + 1]).toBe("claude-haiku-5-5");
+  expect(args[args.indexOf("--effort") + 1]).toBe("low");
+  expect(env.CLAUDE_CODE_EFFORT_LEVEL).toBe("low");
+
+  hud.send({ type: "brain.prompt", requestId: "r2", text: "hi", tier: "toString" });
+  expect((await hud.until(is("error"))).message).toContain("tier must be");
+});
+
 test("rejects a session id that is really an option", async () => {
   const hud = await start();
   hud.send({ type: "brain.prompt", requestId: "r1", text: "hi", sessionId: "--bare" });
   expect((await hud.until(is("brain.error"))).code).toBe("bad_request");
+});
+
+test("sends a vision frame with the prompt", async () => {
+  const hud = await start();
+  const frame = { mediaType: "image/jpeg", data: "aGVsbG8=" };
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "look at this", frame });
+  await hud.until(is("brain.result"));
+
+  const { args, prompt } = spawned();
+  const file = /^Inspect the image at "(.+)" using your Read tool, then answer:\nlook at this$/.exec(prompt)![1]!;
+  expect(readFileSync(file, "utf8")).toBe("hello");
+  expect(args[args.indexOf("--add-dir") + 1]).toBe(path.dirname(file));
+  pruneFrames(undefined, Date.now() + 6 * 60_000);
+  expect(existsSync(file)).toBe(false);
+});
+
+test("refuses a frame that is not an image in base64", async () => {
+  const hud = await start();
+  for (const frame of [{ mediaType: "text/html", data: "aGk=" }, { mediaType: "image/png", data: "data:image/png;base64,aGk=" }]) {
+    hud.received.length = 0;
+    hud.send({ type: "brain.prompt", requestId: "r1", text: "hi", frame });
+    expect((await hud.until(is("error"))).message).toContain("vision frame");
+  }
 });
 
 test("reports a logged-out CLI and refuses prompts", async () => {
@@ -185,4 +230,23 @@ test("only answers requests for this machine", async () => {
   expect(await get({})).toBe(200);
   expect(await get({ host: "evil.example" })).toBe(403);
   expect(await get({ origin: "https://evil.example" })).toBe(403);
+});
+
+const extended = (extension: LaunchExtension): ServerModule[] => [({ brain }) => brain.extendLaunch(extension)];
+
+test("stops a run that a module does not verify", async () => {
+  let exits = 0;
+  const hud = await start("ok", fake, extended(() => ({ verify: () => "gate missing", onExit: () => void exits++ })));
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "scan this" });
+  expect(await hud.until(is("brain.error"))).toMatchObject({ code: "failed", message: "gate missing" });
+  expect(hud.received.some(is("brain.tool"))).toBe(false);
+  expect(exits).toBe(1);
+});
+
+test("refuses the prompt when a module cannot extend the launch", async () => {
+  const hud = await start("ok", fake, extended(({ cliVersion }) => {
+    throw new Error(`too old: ${cliVersion}`);
+  }));
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "scan this" });
+  expect(await hud.until(is("brain.error"))).toMatchObject({ code: "not_ready", message: "too old: 2.1.358" });
 });
