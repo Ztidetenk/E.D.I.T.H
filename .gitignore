@@ -1,6 +1,7 @@
 node_modules/
 .edith/
 dist/
+launcher/bin/
 .env
 .env.*
 !.env.example

@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     "./protocol": "./protocol.ts",
+    "./attachments": "./attachments.ts",
     "./gate": "./gate.ts",
+    "./mood": "./mood.ts",
     "./drones": "./drones.ts",
     "./routing": "./routing.ts",
     "./speech": "./speech.ts",

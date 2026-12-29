@@ -85,20 +85,23 @@ test("has a process ready for quick prompts, but not for heavy ones", async () =
   brain.stop();
 });
 
-test("gives quick prompts the basic tools without the operator's MCP servers", async () => {
+test("gives quick prompts the basic tools, and skills to all but the fastest model", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "edith-args-"));
   process.env.FAKE_CLAUDE_LOG = path.join(dir, "log");
   const events: BrainEvent[] = [];
   const brain = new EdithBrain(link, tmpdir(), "Peter", (event) => events.push(event));
   try {
-    for (const tier of ["FAST", "HEAVY"] as const) {
+    for (const tier of ["FAST", "SEARCH", "HEAVY"] as const) {
       events.length = 0;
       await brain.prompt({ type: "brain.prompt", requestId: tier, text: "hi", tier });
       await expect.poll(() => events.some((e) => e.type === "brain.result"), { timeout: 4000 }).toBe(true);
     }
-    const [fast, heavy] = readFileSync(process.env.FAKE_CLAUDE_LOG, "utf8").trim().split("\n").map((line) => JSON.parse(line).args);
+    const [fast, search, heavy] = readFileSync(process.env.FAKE_CLAUDE_LOG, "utf8").trim().split("\n").map((line) => JSON.parse(line).args);
     expect(fast).toContain("--strict-mcp-config");
     expect(fast[fast.indexOf("--tools") + 1]).toContain("WebSearch");
+    expect(fast[fast.indexOf("--tools") + 1]).not.toContain("Skill");
+    expect(search).toContain("--strict-mcp-config");
+    expect(search[search.indexOf("--tools") + 1]).toContain("Skill");
     expect(heavy).not.toContain("--strict-mcp-config");
     expect(heavy).not.toContain("--tools");
   } finally {

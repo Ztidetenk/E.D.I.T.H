@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
-import type { AllowedAction } from "@edith/shared/gate";
+import type { AllowedAction, AskLevel } from "@edith/shared/gate";
+import type { AttachmentKind } from "@edith/shared/attachments";
+import type { Mood, Persona } from "@edith/shared/mood";
 import type { LinkStatus } from "@edith/shared/protocol";
 import type { BrainRoute } from "@edith/shared/protocol";
 import { isTier, type Tier } from "@edith/shared/routing";
@@ -12,9 +14,15 @@ export type LinkState = "connecting" | "open" | "closed";
 export interface Exchange {
   id: string;
   prompt: string;
+  /** The files that went with it. */
+  attachments?: { name: string; kind: AttachmentKind; thumb: string | null }[];
   text: string;
   /** The spoken line, once the server has separated it from the reply. */
   hud: string | null;
+  /** The mood of that line. */
+  mood?: Mood;
+  /** Whether the reply was written with her personality on. Not set for protocols. */
+  persona?: Persona;
   status: "running" | "done" | "error" | "cancelled";
   error?: string;
   /** Tool calls that did not run, because the operator said no or nobody answered. */
@@ -50,6 +58,8 @@ export interface HudState {
   continueSession: boolean;
   /** Send the current camera or screen frame along. Clears once sent, but stays for a shared screen. */
   attachFrame: boolean;
+  /** The command goes out by itself once the attached files are read. Editing it calls that off. */
+  queued: boolean;
   sessionId: string | null;
   exchanges: Exchange[];
   /** Tool calls that have started and not finished, across the current run. */
@@ -58,10 +68,16 @@ export interface HudState {
   listening: boolean;
   /** True while E.D.I.T.H. talks. Set by the voice module. */
   speaking: boolean;
+  mood: Mood;
+  /** Why she is in that mood. */
+  moodReason: string;
+  persona: Persona;
   /** Set to an action's name to lock the core crimson. */
   gate: string | null;
   /** What the operator allowed from now on. Empty until the server sends the list. */
   allowed: AllowedAction[];
+  /** When E.D.I.T.H. asks. null until the server says so. */
+  ask: AskLevel | null;
   /** The model tier picked by hand. null lets the server choose for each command. */
   pick: Tier | null;
   /** In automatic routing, lets Haiku decide when the wording is unclear. */
@@ -119,14 +135,19 @@ let state: HudState = {
   command: "",
   continueSession: true,
   attachFrame: false,
+  queued: false,
   sessionId: null,
   exchanges: [],
   activeTools: 0,
   feed: [],
   listening: false,
   speaking: false,
+  mood: "TSUNDERE",
+  moodReason: "",
+  persona: "LIVELY",
   gate: null,
   allowed: [],
+  ask: null,
   pick: isTier(savedPick) ? savedPick : null,
   classify: saved("edith.classify") === "on",
   route: null,
@@ -202,7 +223,7 @@ export function flip(field: "classify" | "lowMotion" | "cursor" | "fps") {
 
 /** Fill the command bar from outside, for example from voice. */
 export function setCommand(command: string) {
-  setHud({ command });
+  setHud({ command, queued: false });
 }
 
 /** Open the Terminal Deck drawer, optionally on one drone. */

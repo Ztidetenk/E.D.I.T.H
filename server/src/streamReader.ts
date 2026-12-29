@@ -1,19 +1,31 @@
+import { tidySounds, withoutSounds } from "@edith/shared/speech";
+import { lastMood, type Mood, stripMood } from "@edith/shared/mood";
 import type { BrainEvent, BrainResult } from "@edith/shared/protocol";
 
 type Json = Record<string, unknown>;
 
-/** Turns the lines of `--output-format stream-json` into BrainEvents. */
+/** Claude tagged its mood. The mood engine decides what becomes of it. */
+export interface MoodTag {
+  type: "mood.tag";
+  mood: Mood;
+}
+
+/** Turns the lines of `--output-format stream-json` into BrainEvents and mood tags. */
 export class StreamReader {
   result: { isError: boolean; message: string; event: BrainResult } | null = null;
   /** The key source from system/init, when it is not the claude.ai login. */
   foreignCredential: string | null = null;
   loginRejected = false;
+  /** Every skill that Claude Code found, from system/init. */
+  skills: string[] = [];
   #toolsRunning = new Set<string>();
   #requestId: string;
   #sessionId = "";
   #answers: string[] = [];
   /** Streamed text that may still become a whole <hud> block. */
   #unspoken = "";
+  /** The mood tag that was reported last, until a <hud> block ends. */
+  #tagged: Mood | null = null;
 
   constructor(requestId: string) {
     this.#requestId = requestId;
@@ -24,7 +36,7 @@ export class StreamReader {
     return this.#toolsRunning.size > 0 || this.result !== null;
   }
 
-  read(line: string): BrainEvent[] {
+  read(line: string): (BrainEvent | MoodTag)[] {
     let message: Json;
     try {
       const parsed: unknown = JSON.parse(line);
@@ -43,6 +55,7 @@ export class StreamReader {
         this.foreignCredential = source;
         return [];
       }
+      if (Array.isArray(message.skills)) this.skills = message.skills.filter((name) => typeof name === "string");
       const first = !this.#sessionId;
       this.#sessionId = string(message.session_id);
       // Background work can start another turn, which repeats init.
@@ -131,28 +144,41 @@ export class StreamReader {
     return [];
   }
 
-  #takeHud(text: string): BrainEvent[] {
+  #takeHud(text: string): (BrainEvent | MoodTag)[] {
     this.#unspoken += text;
+    const events: (BrainEvent | MoodTag)[] = [];
+    // Reported before the line it belongs to is complete, so that the HUD changes first.
+    const mood = lastMood(this.#unspoken);
+    if (mood && mood !== this.#tagged) events.push({ type: "mood.tag", mood });
+    this.#tagged = mood;
     const end = this.#unspoken.toLowerCase().lastIndexOf("</hud>");
-    if (end === -1) return [];
-    const { hud } = splitHud(this.#unspoken.slice(0, end + "</hud>".length));
+    if (end === -1) return events;
+    const spoken = takeSpoken(this.#unspoken.slice(0, end + "</hud>".length)).spoken;
+    const hud = withoutSounds(spoken).trim();
     this.#unspoken = this.#unspoken.slice(end + "</hud>".length);
-    return hud ? [{ type: "brain.hud", requestId: this.#requestId, hud }] : [];
+    this.#tagged = lastMood(this.#unspoken);
+    if (hud) events.push({ type: "brain.hud", requestId: this.#requestId, hud, ...(spoken !== hud && { spoken }) });
+    return events;
   }
 }
 
 export function splitHud(answer: string): { hud: string | null; text: string } {
+  const { spoken, text } = takeSpoken(answer);
+  return { hud: withoutSounds(spoken).trim() || null, text };
+}
+
+function takeSpoken(answer: string): { spoken: string; text: string } {
   const spoken: string[] = [];
-  const text = answer.replace(/<hud>([\s\S]*?)<\/hud>/gi, (_, line: string) => {
-    if (line.trim()) spoken.push(line.trim());
+  const text = stripMood(answer).replace(/<hud>([\s\S]*?)<\/hud>/gi, (_, line: string) => {
+    if (line.trim()) spoken.push(tidySounds(line.trim()));
     return "";
   });
-  return { hud: spoken.join(" ") || null, text: text.trim() };
+  return { spoken: spoken.join(" "), text: text.trim() };
 }
 
 function toolTarget(input: unknown): string {
   if (!isObject(input)) return "";
-  for (const key of ["file_path", "notebook_path", "command", "pattern", "query", "url", "description", "path"]) {
+  for (const key of ["file_path", "notebook_path", "command", "pattern", "query", "url", "description", "path", "skill"]) {
     const value = input[key];
     if (typeof value === "string" && value) {
       const line = value.replace(/\s+/g, " ").trim();

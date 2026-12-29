@@ -2,6 +2,8 @@ import { ArrowUp, History, ScanEye, ScrollText, Square, SquareTerminal } from "l
 import { isTier, TIERS, type Tier } from "@edith/shared/routing";
 import { cancelCommand, submitCommand } from "../lib/link";
 import { canCommand, flip, isRunning, setCommand, setHud, setPick, useHud, type Drawer } from "../lib/store";
+import { AttachButton, AttachmentTray } from "../attachments";
+import { useAttached } from "../attachments/store";
 import { MicSlot } from "../slots";
 import { useFeed } from "../vision/feed";
 import { asksToLook } from "../vision/phrases";
@@ -70,77 +72,82 @@ function CommandBar() {
   const attachFrame = useHud((s) => s.attachFrame);
   const feed = useFeed();
   const live = feed.status === "live";
+  const hasFiles = useAttached().length > 0;
   const look = asksToLook(command, feed.kind);
   return (
     <form
-      className="command glass glass-solid flex min-w-0 shrink grow-0 basis-xl items-end gap-1 py-1.5 pr-1.5 pl-5"
+      className="command glass glass-solid flex min-w-0 shrink grow-0 basis-xl flex-col py-1.5 pr-1.5 pl-5"
       onSubmit={(e) => {
         e.preventDefault();
         submitCommand();
       }}
     >
-      <textarea
-        rows={1}
-        value={command}
-        onChange={(e) => setCommand(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            submitCommand();
-          }
-        }}
-        placeholder="Command E.D.I.T.H...."
-        aria-label="Command E.D.I.T.H."
-        className="my-1.5 max-h-36 min-w-0 flex-1 resize-none bg-transparent text-[0.875rem] leading-[1.4rem] text-optic outline-none [field-sizing:content] placeholder:text-slate-500"
-      />
-      <div className="flex h-[2.125rem] shrink-0 items-center gap-0.5">
-        <button
-          type="button"
-          className="icon-btn"
-          aria-pressed={live && (attachFrame || look)}
-          disabled={!live || look}
-          aria-label="Attach vision frame"
-          title={
-            !live
-              ? "Attach vision frame: open AR Vision or Screen Intel first"
-              : look
-                ? "Your command asks E.D.I.T.H. to look, so the picture goes along"
-                : feed.kind === "screen"
-                ? "Attach vision frame: while on, each command sends one picture of your shared screen"
-                : "Attach vision frame: sends one picture with your next command"
-          }
-          onClick={() => setHud({ attachFrame: !attachFrame })}
-        >
-          <ScanEye />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-pressed={continueSession}
-          aria-label="Remember this conversation"
-          title={
-            continueSession
-              ? "E.D.I.T.H. remembers this conversation. Click to start a new one with your next command"
-              : "Your next command starts a new conversation. Click to stay in this one"
-          }
-          onClick={() => setHud({ continueSession: !continueSession })}
-        >
-          <History />
-        </button>
-        <span className="mx-1">
-          <ModelPill />
-        </span>
-        <MicSlot />
+      <AttachmentTray />
+      <div className="flex items-end gap-1">
+        <textarea
+          rows={1}
+          value={command}
+          onChange={(e) => setCommand(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              submitCommand();
+            }
+          }}
+          placeholder="Command E.D.I.T.H...."
+          aria-label="Command E.D.I.T.H."
+          className="my-1.5 max-h-36 min-w-0 flex-1 resize-none bg-transparent text-[0.875rem] leading-[1.4rem] text-optic outline-none [field-sizing:content] placeholder:text-slate-500"
+        />
+        <div className="flex h-[2.125rem] shrink-0 items-center gap-0.5">
+          <AttachButton />
+          <button
+            type="button"
+            className="icon-btn"
+            aria-pressed={live && (attachFrame || look)}
+            disabled={!live || look}
+            aria-label="Attach vision frame"
+            title={
+              !live
+                ? "Attach vision frame: open AR Vision or Screen Intel first"
+                : look
+                  ? "Your command asks E.D.I.T.H. to look, so the picture goes along"
+                  : feed.kind === "screen"
+                  ? "Attach vision frame: while on, each command sends one picture of your shared screen"
+                  : "Attach vision frame: sends one picture with your next command"
+            }
+            onClick={() => setHud({ attachFrame: !attachFrame })}
+          >
+            <ScanEye />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-pressed={continueSession}
+            aria-label="Remember this conversation"
+            title={
+              continueSession
+                ? "E.D.I.T.H. remembers this conversation. Click to start a new one with your next command"
+                : "Your next command starts a new conversation. Click to stay in this one"
+            }
+            onClick={() => setHud({ continueSession: !continueSession })}
+          >
+            <History />
+          </button>
+          <span className="mx-1">
+            <ModelPill />
+          </span>
+          <MicSlot />
+        </div>
+        {running ? (
+          <button type="button" onClick={cancelCommand} aria-label="Stop" title="Stop" className="send ml-1">
+            <Square className="size-3.5" fill="currentColor" />
+          </button>
+        ) : (
+          <button type="submit" disabled={!ready || !(command.trim() || hasFiles)} aria-label="Send command" title="Send command" className="send ml-1">
+            <ArrowUp className="size-4" strokeWidth={2.25} />
+          </button>
+        )}
       </div>
-      {running ? (
-        <button type="button" onClick={cancelCommand} aria-label="Stop" title="Stop" className="send ml-1">
-          <Square className="size-3.5" fill="currentColor" />
-        </button>
-      ) : (
-        <button type="submit" disabled={!ready || !command.trim()} aria-label="Send command" title="Send command" className="send ml-1">
-          <ArrowUp className="size-4" strokeWidth={2.25} />
-        </button>
-      )}
     </form>
   );
 }
