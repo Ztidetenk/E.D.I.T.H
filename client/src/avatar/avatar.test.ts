@@ -1,6 +1,6 @@
 import { MOODS } from "@edith/shared/mood";
 import { describe, expect, it } from "vitest";
-import { lidsAt, mouthFor, PLAIN, STANCE, stanceOf } from "./acting";
+import { glitchOf, lidsAt, mouthFor, Moves, PLAIN, STANCE, stanceOf } from "./acting";
 import { vrmProblem } from "./files";
 
 const glb = (json: string, magic = 0x46546c67) => {
@@ -33,7 +33,41 @@ it("has a face for every mood", () => {
 it("stands neutral in TACTICAL, and with the operator's own model instead of flirting", () => {
   expect(stanceOf(null, false)).toBe(PLAIN);
   expect(stanceOf("SEDUCTIVE", true)).toBe(PLAIN);
-  expect(stanceOf("ANNOYED", true)).toBe(STANCE.ANNOYED);
+  expect(stanceOf("UNFILTERED_TEASE", true)).toBe(STANCE.SENTIENT_ROGUE);
+  expect(stanceOf("ROAST_MODE", true)).toBe(STANCE.ROAST_MODE);
+});
+
+describe("her moves", () => {
+  /** The strongest that each move got while she waited or spoke for some seconds. */
+  const watch = (stance: typeof PLAIN, seconds: number, voice: (t: number) => number, moves = new Moves()) => {
+    const most = { wink: 0, grin: 0, chin: 0, tilt: 0 };
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      moves.step(1 / 60, voice(t), stance);
+      for (const move of Object.keys(most) as (keyof typeof most)[]) most[move] = Math.max(most[move], moves.now[move]);
+    }
+    return most;
+  };
+  it("shows all of them in time, and always goes back to rest", () => {
+    const moves = new Moves();
+    const most = watch(STANCE.SENTIENT_ROGUE, 600, () => 0, moves);
+    for (const seen of Object.values(most)) expect(seen).toBe(1);
+    watch(PLAIN, 10, () => 0, moves);
+    expect(moves.now).toEqual({ wink: 0, grin: 0, chin: 0, tilt: 0 });
+  });
+  it("begins one as she starts to speak, and tips her head while she does", () => {
+    const moves = new Moves(() => 0);
+    watch(STANCE.UNFILTERED_TEASE, 0.3, () => 0.8, moves);
+    expect(moves.now.wink).toBeGreaterThan(0.9);
+    expect(moves.lean).not.toBe(0);
+  });
+  it("makes none without a mood", () => {
+    expect(watch(PLAIN, 120, (t) => (t % 9 < 5 ? 0.8 : 0))).toEqual({ wink: 0, grin: 0, chin: 0, tilt: 0 });
+  });
+});
+
+it("glitches for the rogue and the roast only", () => {
+  expect(MOODS.filter((mood) => glitchOf(mood) > 0).sort()).toEqual(["ROAST_MODE", "SENTIENT_ROGUE"]);
+  expect(glitchOf(null)).toBe(0);
 });
 
 it("closes her eyes for a moment only", () => {

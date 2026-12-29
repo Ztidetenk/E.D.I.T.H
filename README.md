@@ -120,7 +120,9 @@ The rules are in `server/src/moodEngine.ts`. The mood is sent as a note in front
 **CORE / AVATAR** under the core puts a character in its place. The core is the default, and the HUD loads nothing of the avatar until you switch.
 
 - She has a face and a stance for each mood, moves her lips to her voice, follows your pointer with her head, and looks away while she works. With **EMOTIONS** off she stays neutral.
-- The menu next to the switch has three looks. **Load a VRM file** shows a character of your own, in VRM 0.x or 1.0, for example from [VRoid Studio](https://vroid.com/en/studio). The file stays in this browser on your computer. Check its licence yourself. Your own model stays neutral in `SEDUCTIVE`.
+- She winks, smirks, shows her fangs, raises an eyebrow, tips her head and puts a hand to her chin. Each mood has its own set of these moves. Most start with a new line, and some come while she waits. A change to `ROAST_MODE` or `SENTIENT_ROGUE` also glitches the picture for half a second. None of this happens with **EMOTIONS** off, and low motion keeps only the still smirk.
+- The smirk, fangs and eyebrow need shapes that VRoid models have. Other models of your own do the rest.
+- The menu next to the switch has three looks. **Load a VRM file** shows a character of your own, in VRM 0.x or 1.0, for example from [VRoid Studio](https://vroid.com/en/studio). The file stays in this browser on your computer. Check its licence yourself. Your own model stays neutral in `SEDUCTIVE`, and acts as in `SENTIENT_ROGUE` during `UNFILTERED_TEASE`.
 - With low motion on she stands still, and is drawn again only when something about her changes.
 
 The three looks are in `client/public/avatars`. They are made from "Vita", a sample model that VRoid released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/), with the proportions of a grown woman, another face, hair and suit. They are CC0 too. Faces and stances are in `client/src/avatar/acting.ts`.

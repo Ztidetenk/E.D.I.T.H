@@ -6,8 +6,11 @@ import { chipName, DETAIL, Pacer, rendering } from "../lib/frameRate";
 import { lookOf } from "../lib/mood";
 import { getHud, pillOf, reticle } from "../lib/store";
 import { glowTexture, restingBox } from "../scene/OrbitalReticle";
-import { lidsAt, mouthFor, stanceOf, type Turn } from "./acting";
+import { glitchOf, lidsAt, mouthFor, Moves, stanceOf, type Turn } from "./acting";
+import { type Extra, learnFaces } from "./faces";
 import { type AvatarFile, refuse } from "./files";
+import { Glitch } from "./glitch";
+import { chinHand } from "./hand";
 
 const CRIMSON = new THREE.Color("#ef4444");
 /** Most pixels to draw per frame, as for the core. */
@@ -17,7 +20,12 @@ const SHOWN = 0.52;
 /** Longest step of the hair, in seconds. A longer one would make it jump. */
 const STEP = 1 / 30;
 
-async function loadModel(data: ArrayBuffer): Promise<VRM> {
+interface Model {
+  vrm: VRM;
+  extras: Set<Extra>;
+}
+
+async function loadModel(data: ArrayBuffer): Promise<Model> {
   const loader = new GLTFLoader();
   loader.register((parser) => new VRMLoaderPlugin(parser));
   const gltf = await loader.parseAsync(data, "");
@@ -28,10 +36,10 @@ async function loadModel(data: ArrayBuffer): Promise<VRM> {
   VRMUtils.rotateVRM0(vrm);
   // She is always in view, and a moving arm may leave the box that this check uses.
   vrm.scene.traverse((o) => (o.frustumCulled = false));
-  return vrm;
+  return { vrm, extras: learnFaces(gltf, vrm) };
 }
 
-function start(host: HTMLElement, vrm: VRM, own: boolean): () => void {
+function start(host: HTMLElement, { vrm, extras }: Model, own: boolean): () => void {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "high-performance" });
   const canvas = renderer.domElement;
   canvas.className = "avatar-canvas absolute";
@@ -131,6 +139,11 @@ function start(host: HTMLElement, vrm: VRM, own: boolean): () => void {
   const mouth = mouthFor(0, 0);
   const pose = { head: [0, 0, 0], chest: [0, 0, 0], leftArm: [0, 0, 0], leftElbow: [0, 0, 0], rightArm: [0, 0, 0], rightElbow: [0, 0, 0] };
   const parts = Object.keys(pose) as (keyof typeof pose)[];
+  const wit = { smirk: 0, brow: 0, fang: 0 };
+  const moves = new Moves();
+  const toChin = chinHand(vrm, tall);
+  const glitch = new Glitch();
+  let tip = 0;
   const tint = new THREE.Color();
   const look = { x: 0, y: 0 };
   const expressions = vrm.expressionManager;
@@ -148,12 +161,14 @@ function start(host: HTMLElement, vrm: VRM, own: boolean): () => void {
   let revealing = shown < 1;
   let drawn = "";
   let first = true;
+  const moodOf = (hud: ReturnType<typeof getHud>) => (hud.persona === "LIVELY" ? hud.mood : null);
+  let felt = moodOf(getHud());
   if (revealing) reveal(true);
 
   const act = (dt: number, still: boolean) => {
     const hud = getHud();
     const pill = pillOf(hud);
-    const stance = stanceOf(hud.persona === "LIVELY" ? hud.mood : null, own);
+    const stance = stanceOf(moodOf(hud), own);
     const alarm = hud.gate !== null || pill === "ERROR";
     const busy = pill === "ANALYZING" || pill === "EXECUTING";
     const toward = (rate: number) => (still || first ? 1 : 1 - Math.exp(-dt * rate));
@@ -163,6 +178,11 @@ function start(host: HTMLElement, vrm: VRM, own: boolean): () => void {
     work += ((busy ? 1 : 0) - work) * toward(2.5);
     const voice = still ? 0 : reticle.voice;
     nod += (voice - nod) * toward(7);
+    if (!still) moves.step(dt, voice, stance);
+    // A question on the screen is no time for jokes.
+    const play = still || alarm ? 0 : 1;
+    const { wink, grin, chin, tilt } = moves.now;
+    tip += ((moves.lean + tilt * 1.5 * (moves.lean < 0 ? -1 : 1) + wink * 0.8) * play - tip) * toward(4.5);
     for (const part of parts) {
       const to: Turn = stance[part];
       for (let i = 0; i < 3; i++) pose[part][i]! += (to[i]! - pose[part][i]!) * toward(3);
@@ -180,12 +200,12 @@ function start(host: HTMLElement, vrm: VRM, own: boolean): () => void {
     turn("hips", 0, drift(0.35, 1) * 0.02 * s, drift(0.5, 0) * 0.012 * s);
     turn("spine", cx * 0.4 + listen * 0.03, cy * 0.4, cz - drift(0.5, 0) * 0.015 * s);
     turn("chest", cx * 0.6 + breath * 0.012, cy * 0.6 + drift(0.31, 4) * 0.02 * s, 0);
-    turn("neck", hx * 0.4 + look.y * 0.12, hy * 0.4 + look.x * 0.22, hz * 0.4);
+    turn("neck", hx * 0.4 + look.y * 0.12, hy * 0.4 + look.x * 0.22, hz * 0.4 + tip * 0.04);
     turn(
       "head",
       hx * 0.6 + look.y * 0.18 + drift(0.6, 2) * 0.02 * s - nod * 0.05 - work * 0.06,
       hy * 0.6 + look.x * 0.32 + drift(0.42, 5) * 0.045 * s + work * 0.12,
-      hz * 0.6 + drift(0.37, 3) * 0.025 * s + nod * 0.03 * Math.sin(clock * 1.7) + listen * 0.06,
+      hz * 0.6 + drift(0.37, 3) * 0.025 * s + nod * 0.03 * Math.sin(clock * 1.7) + listen * 0.06 + tip * 0.09,
     );
     const [lx, ly, lz] = pose.leftArm as [number, number, number];
     const [rx, ry, rz] = pose.rightArm as [number, number, number];
@@ -202,6 +222,14 @@ function start(host: HTMLElement, vrm: VRM, own: boolean): () => void {
         turn(`${side}${finger}Proximal`, 0, 0, curl);
         turn(`${side}${finger}Intermediate`, 0, 0, curl * 1.2);
       }
+    const rest = chin * play;
+    toChin(rest);
+    if (rest > 0)
+      for (const [i, finger] of (["Index", "Middle", "Ring", "Little"] as const).entries()) {
+        const curl = THREE.MathUtils.lerp(0.22 + i * 0.07, 0.7 + i * 0.12, rest);
+        turn(`right${finger}Proximal`, 0, 0, curl);
+        turn(`right${finger}Intermediate`, 0, 0, curl * 1.3);
+      }
 
     // Her eyes meet the viewer, and wander off now and then.
     const away = Math.sin(clock * 0.23) > 0.93 && !still ? 0.35 : 0;
@@ -209,6 +237,19 @@ function start(host: HTMLElement, vrm: VRM, own: boolean): () => void {
 
     if (expressions) {
       const feel = alarm ? { angry: 0.5 } : stance.face;
+      const quiet = 1 - nod * 0.5;
+      const lit = {
+        smirk: Math.max(stance.smirk, wink) * (1 - grin) * quiet,
+        brow: Math.max(stance.brow, tilt * 0.6) * (1 - wink),
+        fang: stance.fang,
+      };
+      for (const name of Object.keys(wit) as (keyof typeof wit)[]) {
+        wit[name] += (lit[name] * (alarm ? 0 : 1) - wit[name]) * toward(8);
+        if (extras.has(name)) expressions.setValue(name, wit[name]);
+      }
+      // Without this shape of its own, a model smiles instead.
+      const smile = grin * play * (1 - nod * 0.8);
+      if (extras.has("grin")) expressions.setValue("grin", smile);
       for (const name of Object.keys(face) as (keyof typeof face)[]) {
         // A strong face would fight with the shapes of speech.
         const to = (feel[name] ?? 0) * (1 - nod * 0.35);
@@ -221,7 +262,9 @@ function start(host: HTMLElement, vrm: VRM, own: boolean): () => void {
         expressions.setValue(name, mouth[name]);
       }
       if (clock > blinkAt + 0.2) blinkAt = clock + stance.blink * (0.4 + Math.random() * 1.2);
-      expressions.setValue("blink", still ? 0 : lidsAt(clock - blinkAt));
+      expressions.setValue("blink", still ? 0 : lidsAt(clock - blinkAt) * (1 - wink * play));
+      // The eye on her left, which no look hides behind hair.
+      expressions.setValue("blinkLeft", wink * play);
     }
 
     const mood = lookOf(hud);
@@ -253,6 +296,7 @@ function start(host: HTMLElement, vrm: VRM, own: boolean): () => void {
 
   renderer.setAnimationLoop((now) => {
     const hud = getHud();
+    const elapsed = Math.min((now - last) / 1000, 0.1);
     if (hud.lowMotion) {
       // Nothing moves, so she is only drawn again when something about her changed.
       const view = [hud.mood, hud.persona, hud.gate !== null, pillOf(hud) === "ERROR"].join();
@@ -272,21 +316,29 @@ function start(host: HTMLElement, vrm: VRM, own: boolean): () => void {
         rendering.detail = DETAIL[pacer.level]!;
         resize();
       }
-      const passed = Math.min((now - last) / 1000, 0.1);
-      const dt = Math.min(passed, STEP);
+      const dt = Math.min(elapsed, STEP);
       last = now;
-      if (revealing) appear(passed);
+      if (revealing) appear(elapsed);
       act(dt, false);
       vrm.update(dt);
     }
     stale = false;
     renderer.render(scene, camera);
+    const mood = moodOf(hud);
+    if (mood !== felt) {
+      felt = mood;
+      glitch.play(glitchOf(mood));
+    }
+    // One left over from before low motion would stay in the still picture.
+    if (hud.lowMotion) glitch.play(0);
+    else glitch.draw(renderer, elapsed);
   });
 
   return () => {
     renderer.setAnimationLoop(null);
     watcher.disconnect();
     removeEventListener("pointermove", onPointer);
+    glitch.dispose();
     VRMUtils.deepDispose(vrm.scene);
     sweep.geometry.dispose();
     sweepLight.dispose();
@@ -305,9 +357,9 @@ export default function Avatar({ file }: { file: AvatarFile }) {
     let stop = () => {};
     let gone = false;
     loadModel(file.data)
-      .then((vrm) => {
-        if (gone) VRMUtils.deepDispose(vrm.scene);
-        else stop = start(host.current!, vrm, file.character === "own");
+      .then((model) => {
+        if (gone) VRMUtils.deepDispose(model.vrm.scene);
+        else stop = start(host.current!, model, file.character === "own");
       })
       .catch((error: unknown) => {
         console.error("The avatar could not start", error);
