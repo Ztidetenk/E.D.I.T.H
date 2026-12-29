@@ -69,7 +69,7 @@ export class SpeechService {
     } catch (error) {
       console.error("[speech]", error);
       const reason = error instanceof Error ? error.message : String(error);
-      this.#set({ state: "absent", error: `The natural voice could not be ${first.state === "loading" ? "loaded" : "downloaded"}: ${reason}` });
+      this.#set({ state: "absent", error: `The natural voice could not be ${first.state === "loading" ? "loaded" : "installed"}: ${reason}` });
     }
   }
 

@@ -148,6 +148,9 @@ export function sample(logits: Float32Array, used: Set<number>, random = Math.ra
   return order[0]!;
 }
 
+/** Windows without a real graphics card has a slow stand-in for one. The check of that would take many minutes. */
+const GPU_CHECK_MS = 60_000;
+
 class Chatterbox {
   readonly #ort: Ort;
   /** Each tone, and the state of the model once it has heard it. Every sentence goes on from there. */
@@ -156,6 +159,8 @@ class Chatterbox {
   readonly #embedder: InferenceSession;
   readonly #model: InferenceSession;
   readonly #decoder: InferenceSession;
+  /** Only while the graphics card is checked. */
+  #giveUpAt = Infinity;
 
   private constructor(ort: Ort, encode: (text: string) => number[], sessions: InferenceSession[]) {
     this.#ort = ort;
@@ -173,7 +178,7 @@ class Chatterbox {
       await create(LANGUAGE_MODEL, device, device === "webgpu" ? { preferredOutputLocation: Object.fromEntries(cacheNames.map((n) => [n, "gpu-buffer"])) } : {}),
       await create(DECODER, device),
     ]);
-    for (const tone of Object.values(TONES)) await voice.#hear(tone);
+    if (device === "webgpu") voice.#giveUpAt = Date.now() + GPU_CHECK_MS;
     return voice;
   }
 
@@ -184,6 +189,15 @@ class Chatterbox {
     let tokens = await this.#write(text, limit, speaker, start);
     if (tokens.length >= limit) tokens = await this.#write(text, limit, speaker, start);
     return this.#sound(tokens, speaker);
+  }
+
+  /** Lets the model hear each tone once. */
+  async listen(): Promise<void> {
+    for (const tone of Object.values(TONES)) await this.#hear(tone);
+  }
+
+  accept(): void {
+    this.#giveUpAt = Infinity;
   }
 
   async close(): Promise<void> {
@@ -203,6 +217,7 @@ class Chatterbox {
   }
 
   async #step(embeds: Tensor, past: number, cache: Cache): Promise<{ logits: Float32Array; cache: Cache }> {
+    if (Date.now() > this.#giveUpAt) throw new Error("It is too slow for speech.");
     const length = embeds.dims[1]!;
     const out = await this.#model.run({
       inputs_embeds: embeds,
@@ -294,22 +309,28 @@ export const loadChatterbox: LoadSynthesizer = async (dir, onPercent, avoidGpu =
   let speed = 0;
   let device: Device = "cpu";
   for (const candidate of devices) {
+    let opened: Chatterbox | null = null;
     try {
-      const opened = await Chatterbox.open(ort, dir, candidate, (text) => tokenizer.encode(text).ids);
+      opened = await Chatterbox.open(ort, dir, candidate, (text) => tokenizer.encode(text).ids);
+      await opened.listen();
       // The first sentence also prepares the graphics card, so only the second one counts.
       await opened.say("Give me a second.");
       const began = performance.now();
       const audio = await opened.say("There. That should be everything you wanted from me.");
       const measured = (1000 * audio.length) / RATE / (performance.now() - began);
       console.log(`[speech] Chatterbox on ${candidate}: ${measured.toFixed(1)} times as fast as speech`);
+      opened.accept();
       if (measured > speed) {
         await voice?.close();
         [voice, speed, device] = [opened, measured, candidate];
-      } else await opened.close();
+        opened = null;
+      }
       if (speed >= minSpeed) break;
     } catch (error) {
       console.error(`[speech] Chatterbox does not run on ${candidate}.`, error);
       if (candidate === devices.at(-1) && !voice) throw error;
+    } finally {
+      await opened?.close();
     }
   }
   if (speed < minSpeed) throw new Error(`This computer makes it at only ${speed.toFixed(1)} times the speed of speech.`);
