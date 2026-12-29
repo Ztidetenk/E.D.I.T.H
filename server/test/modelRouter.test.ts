@@ -166,12 +166,12 @@ test("a command can be cancelled while Haiku is still deciding", async () => {
   expect(edith.activeRequestId).toBeNull();
 });
 
-test("a separate quick question does not cost the coding context", async () => {
+test("work after a quick question stays in the conversation it was asked in", async () => {
   const { ask } = brain();
   expect((await ask("fix the login bug", { sessionId: WORK })).sessionId).toBe(WORK);
   expect((await ask("what time is it")).sessionId).toBe(FRESH);
   expect((await ask("and in Tokyo", { sessionId: FRESH })).sessionId).toBe(FRESH);
-  expect((await ask("now fix the logout bug", { sessionId: FRESH })).sessionId).toBe(WORK);
+  expect((await ask("now fix the logout bug", { sessionId: FRESH })).sessionId).toBe(FRESH);
 });
 
 test("a continued session is shared by all models", async () => {

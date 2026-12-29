@@ -38,7 +38,7 @@ afterEach(async () => {
 
 async function start(scenario = "ok", claudeBin = fake, modules: ServerModule[] = []) {
   process.env.FAKE_CLAUDE = scenario;
-  server = await startServer({ port, clientPort, operatorName: "Peter", workdir: dir, claudeBin, vaultPath: dir, protocolsFile: path.join(dir, "protocols.json") }, modules);
+  server = await startServer({ port, clientPort, operatorName: "Peter", workdir: dir, conversationFile: path.join(dir, "conversation.json"), claudeBin, vaultPath: dir, protocolsFile: path.join(dir, "protocols.json") }, modules);
   return connect();
 }
 
@@ -107,16 +107,23 @@ test("opts out of bare mode when the CLI offers a way", async () => {
   expect(spawned().args).toContain("--no-bare");
 });
 
-test("resumes a session and continues the latest one", async () => {
+test("keeps one conversation, also after a restart, until asked for a new one", async () => {
   const hud = await start();
   hud.send({ type: "brain.prompt", requestId: "r1", text: "hi", sessionId: SESSION, continueLatest: true });
   expect((await hud.until(is("brain.result"))).sessionId).toBe(SESSION);
   expect(spawned().args.slice(-2)).toEqual(["--resume", SESSION]);
 
-  hud.received.length = 0;
-  hud.send({ type: "brain.prompt", requestId: "r2", text: "hi", continueLatest: true });
-  await hud.until(is("brain.result"));
-  expect(spawned().args.at(-1)).toBe("--continue");
+  await server!.close();
+  const again = await start();
+  again.send({ type: "brain.prompt", requestId: "r2", text: "hi", continueLatest: true });
+  await again.until(is("brain.result"));
+  expect(spawned().args.slice(-2)).toEqual(["--resume", SESSION]);
+
+  again.received.length = 0;
+  again.send({ type: "brain.prompt", requestId: "r3", text: "hi" });
+  await again.until(is("brain.result"));
+  expect(spawned().args).not.toContain("--resume");
+  expect(spawned().args).not.toContain("--continue");
 });
 
 test("passes the model picked on the HUD to claude", async () => {
@@ -235,12 +242,18 @@ test("only answers requests for this machine", async () => {
 const extended = (extension: LaunchExtension): ServerModule[] => [({ brain }) => brain.extendLaunch(extension)];
 
 test("stops a run that a module does not verify", async () => {
-  let exits = 0;
-  const hud = await start("ok", fake, extended(() => ({ verify: () => "gate missing", onExit: () => void exits++ })));
+  let launches = 0;
+  const exits: number[] = [];
+  const hud = await start("ok", fake, extended(() => {
+    const id = launches++;
+    return { verify: () => "gate missing", onExit: () => void exits.push(id) };
+  }));
   hud.send({ type: "brain.prompt", requestId: "r1", text: "scan this" });
   expect(await hud.until(is("brain.error"))).toMatchObject({ code: "failed", message: "gate missing" });
   expect(hud.received.some(is("brain.tool"))).toBe(false);
-  expect(exits).toBe(1);
+  // Processes that were only kept ready can have left too, but each one just once.
+  expect(exits).not.toEqual([]);
+  expect(new Set(exits).size).toBe(exits.length);
 });
 
 test("refuses the prompt when a module cannot extend the launch", async () => {

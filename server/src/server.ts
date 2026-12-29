@@ -1,4 +1,6 @@
 import { createServer } from "node:http";
+import { homedir } from "node:os";
+import path from "node:path";
 import express from "express";
 import {
   type BrainCancel,
@@ -11,6 +13,7 @@ import {
 import { isTier } from "@edith/shared/routing";
 import { createAccess } from "./access.ts";
 import type { Config } from "./config.ts";
+import { Conversation } from "./conversation.ts";
 import { EdithBrain } from "./edithBrain.ts";
 import { Hub, type Message } from "./hub.ts";
 import { LinkMonitor } from "./linkMonitor.ts";
@@ -37,7 +40,14 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
     broadcast({ type: "status", status });
     brain.prepare();
   });
-  const brain: EdithBrain = new EdithBrain(link, config.workdir, config.operatorName, broadcast);
+  const brain: EdithBrain = new EdithBrain(
+    link,
+    config.workdir,
+    config.operatorName,
+    broadcast,
+    undefined,
+    new Conversation(config.conversationFile ?? path.join(homedir(), ".edith", "conversation.json"), config.workdir),
+  );
 
   app.get("/api/status", (_req, res) => void res.json(link.status));
   hub.onConnect((client) => {

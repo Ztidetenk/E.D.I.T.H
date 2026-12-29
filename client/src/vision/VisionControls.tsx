@@ -26,6 +26,7 @@ function Controls({ kind }: { kind: FeedKind }) {
   const tracking = useTracking();
   const ready = useHud(canCommand);
   const running = useHud(isRunning);
+  const attached = useHud((s) => s.attachFrame);
   const [problem, setProblem] = useState<string | null>(null);
   const camera = kind === "camera";
 
@@ -59,7 +60,9 @@ function Controls({ kind }: { kind: FeedKind }) {
         {running ? "COMMAND IN PROGRESS" : camera ? "SCAN TARGET" : "SCAN SCREEN"}
       </button>
       <p className="glass glass-solid rounded-full! px-4 py-1.5 text-xs text-slate-400">
-        {problem ?? (camera ? trackingLine(tracking) : "Your screen stays on this computer until you scan or attach it.")}
+        {problem ?? (camera ? trackingLine(tracking) : attached
+            ? "E.D.I.T.H. gets one picture of this screen with each command. The eye in the command bar turns that off."
+            : "Your screen stays on this computer until you scan or attach it.")}
       </p>
     </div>
   );
