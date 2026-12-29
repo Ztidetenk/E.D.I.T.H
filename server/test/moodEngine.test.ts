@@ -134,6 +134,11 @@ test("Claude never reads the name of her usual mood, and the operator never hear
   expect(systemPrompt("Operator")).not.toMatch(/tsundere/i);
   expect([lastMood("<mood>SHARP</mood>"), lastMood("<mood>TSUNDERE</mood>"), lastMood("<mood>sharp<hud>Hi")]).toEqual(Array(3).fill("TSUNDERE"));
   expect(stripMood("<mood>SHARP</mood><hud>My mood is TSUNDERE, and I haven't changed.</hud>")).toBe("<hud>My mood is prickly, and I haven't changed.</hud>");
+  expect(stripMood("I'm a bit tsundere, sue me.")).toBe("I'm a bit prickly, sue me.");
+  for (const label of ["Mood: ANNOYED. ", "**Mood:** annoyed. ", "(flustered) ", "*proud* ", "[SHARP] "]) {
+    expect(stripMood(`<hud>${label}The build broke.</hud>`)).toBe("<hud>The build broke.</hud>");
+  }
+  expect(stripMood("I'm proud of that one.")).toBe("I'm proud of that one.");
   // Half a tag must stay whole until the rest arrives, and code stays exact.
   for (const text of ["<mood>TSUNDERE", 'mood === "TSUNDERE"', "`TSUNDERE`"]) expect(stripMood(text)).toBe(text);
 });

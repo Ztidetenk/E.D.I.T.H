@@ -37,8 +37,14 @@ export const TAG_NAMES: Record<Mood, string> = {
 };
 
 const MOOD_TAG = new RegExp(`<mood>\\s*(${MOODS.join("|")}|${TAG_NAMES.TSUNDERE})\\s*(?:</mood>[ \\t]*|(?=<hud>))`, "gi");
-/** The bare mood name in a sentence. Quoted or in backticks it is code, so it stays. */
-const LEAKED_NAME = /(?<![\w"'`]|<mood>\s*)TSUNDERE(?![\w"'`])/g;
+const NAMES = [...MOODS, TAG_NAMES.TSUNDERE].join("|");
+/** Her mood as a label or stage direction: "Mood: ANNOYED.", "(flustered)", "*proud*" or "[SHARP]" at the start of a line. */
+const MOOD_LABEL = new RegExp(
+  `(^|\\n|<hud>)[ \\t]*(?:\\*{0,2}(?:current )?mood\\*{0,2}:\\*{0,2}[ \\t]*\\*{0,2}(?:${NAMES})\\b\\*{0,2}[.,]?|\\((?:${NAMES})\\)|\\[(?:${NAMES})\\]|\\*{1,2}(?:${NAMES})\\*{1,2})[ \\t]*`,
+  "gi",
+);
+/** The name in a sentence. Quoted or in backticks it is code, so it stays. */
+const LEAKED_NAME = /(?<![\w"'`]|<mood>\s*)tsundere(?![\w"'`])/gi;
 
 /** The last whole mood tag in a text, or null. */
 export function lastMood(text: string): Mood | null {
@@ -48,5 +54,5 @@ export function lastMood(text: string): Mood | null {
 
 /** The text without mood tags, and without the mood name that the operator does not want to hear. */
 export function stripMood(text: string): string {
-  return text.replace(MOOD_TAG, "").replace(LEAKED_NAME, "prickly");
+  return text.replace(MOOD_TAG, "").replace(MOOD_LABEL, "$1").replace(LEAKED_NAME, "prickly");
 }
