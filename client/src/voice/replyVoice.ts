@@ -27,7 +27,7 @@ export class ReplyVoice {
       case "brain.hud":
         this.#hud = String(m.hud);
         this.#opened = false;
-        return spokenLine({ hud: this.#hud });
+        return spokenLine({ hud: typeof m.spoken === "string" ? m.spoken : this.#hud });
       case "brain.delta": {
         if (this.#opened || typeof m.text !== "string") return null;
         this.#text += m.text;

@@ -179,6 +179,8 @@ export interface BrainHud {
   type: "brain.hud";
   requestId: string;
   hud: string;
+  /** The same line for the voice, if it has sounds in it such as "[sigh]". */
+  spoken?: string;
   /** How to say it. Not set while the personality is off. */
   mood?: Mood;
 }

@@ -1,9 +1,10 @@
 import { Mic, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { NATURAL_VOICES, VOICE_DOWNLOAD_MB } from "@edith/shared/speech";
+import { ACTING_DOWNLOAD_MB, NATURAL_VOICES, VOICE_DOWNLOAD_MB } from "@edith/shared/speech";
 import type { ListenerState } from "./listener";
 import type { MicMeter } from "./micLevel";
 import {
+  actingStatus,
   downloadNatural,
   localVoices,
   naturalKey,
@@ -82,10 +83,24 @@ function Waveform({ meter, speaking }: { meter: MicMeter | null; speaking: boole
   return <canvas ref={ref} className="h-11 w-full" aria-hidden />;
 }
 
+function Download({ label, percent }: { label: string; percent: number }) {
+  return (
+    <div>
+      <p className="flex justify-between text-xs text-slate-400">
+        {label} <span className="font-data text-optic">{percent}%</span>
+      </p>
+      <div className="mt-1.5 h-0.5 overflow-hidden rounded-full bg-white/[0.07]">
+        <div className="h-full rounded-full bg-ice shadow-[0_0_8px_#38bdf8]" style={{ width: `${percent}%` }} />
+      </div>
+    </div>
+  );
+}
+
 function VoiceSelect() {
   const [voices, setVoices] = useState(localVoices);
   const [chosen, setChosen] = useState(savedVoice);
   const natural = useSyncExternalStore(onNaturalChange, naturalStatus);
+  const acting = useSyncExternalStore(onNaturalChange, actingStatus);
   useEffect(() => setChosen(savedVoice()), [natural]);
   useEffect(() => {
     if (typeof speechSynthesis === "undefined") return;
@@ -99,7 +114,7 @@ function VoiceSelect() {
   const current = naturalId ? naturalKey(naturalId) : (pickVoice(voices, chosen)?.voiceURI ?? "");
   const options: MenuOption[] = [
     ...(natural.state === "ready"
-      ? NATURAL_VOICES.map((v) => ({ value: naturalKey(v.id), label: v.name, detail: v.detail, group: "Natural" }))
+      ? NATURAL_VOICES.map((v) => ({ value: naturalKey(v.id), label: v.name, detail: v.id === "velvet" && acting.state === "ready" && acting.note ? `${v.detail} (${acting.note})` : v.detail, group: "Natural" }))
       : []),
     ...voices.map((v) => ({ value: v.voiceURI, label: v.name, detail: v.lang, group: "This computer" })),
   ];
@@ -108,7 +123,7 @@ function VoiceSelect() {
     <div className="flex flex-col gap-1">
       {natural.state === "absent" && (
         <button type="button" className="btn w-full" onClick={downloadNatural}>
-          Get natural voices ({VOICE_DOWNLOAD_MB} MB)
+          Get natural voices ({((VOICE_DOWNLOAD_MB + ACTING_DOWNLOAD_MB) / 1000).toFixed(1)} GB)
         </button>
       )}
       {natural.state === "absent" && natural.error && (
@@ -117,13 +132,16 @@ function VoiceSelect() {
         </p>
       )}
       {natural.state === "downloading" && (
-        <div>
-          <p className="flex justify-between text-xs text-slate-400">
-            Downloading natural voices <span className="font-data text-optic">{natural.percent}%</span>
-          </p>
-          <div className="mt-1.5 h-0.5 overflow-hidden rounded-full bg-white/[0.07]">
-            <div className="h-full rounded-full bg-ice shadow-[0_0_8px_#38bdf8]" style={{ width: `${natural.percent}%` }} />
-          </div>
+        <Download label="Downloading natural voices" percent={natural.percent} />
+      )}
+      {acting.state === "downloading" && <Download label="Downloading Velvet's emotions" percent={acting.percent} />}
+      {acting.state === "loading" && <p className="text-xs text-slate-400">Warming up Velvet's emotions...</p>}
+      {natural.state === "ready" && acting.state === "absent" && acting.error && (
+        <div role="alert" className="flex flex-col gap-1 text-xs text-crimson">
+          <p>Velvet speaks without emotions. {acting.error}</p>
+          <button type="button" className="btn w-full" onClick={downloadNatural}>
+            Try again
+          </button>
         </div>
       )}
       {natural.state === "loading" && <p className="text-xs text-slate-400">Loading natural voices...</p>}

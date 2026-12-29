@@ -1,4 +1,5 @@
 import { stripMood } from "@edith/shared/mood";
+import { withoutSounds } from "@edith/shared/speech";
 
 const HUD_TAG = /<hud>([\s\S]*?)<\/hud>/gi;
 
@@ -41,7 +42,7 @@ export function unspokenLine(reply: { hud?: string | null; text?: string }, spok
 /** The full reply for the Intel Log, without the mood and the <hud> markup itself. */
 export function stripHudTags(reply: string): string {
   return stripMood(reply)
-    .replace(HUD_TAG, "$1")
+    .replace(HUD_TAG, (_, line: string) => withoutSounds(line))
     .replace(/<\/?hud>/gi, "")
     // A tag still arriving at the end of a stream.
     .replace(/<mood>[^<]*(?:<\/?\w*)?$/i, "")

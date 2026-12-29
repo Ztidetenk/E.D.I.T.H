@@ -2,23 +2,13 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Mood } from "@edith/shared/mood";
-import type { NaturalVoiceId } from "@edith/shared/speech";
+import { type NaturalVoiceId, speakable, withoutSounds } from "@edith/shared/speech";
+import { type LoadSynthesizer, trimSilence } from "./synthesizer.ts";
 
 const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
 const STYLE_SIZE = 256;
 const MAX_STYLE = 509;
 const RATE = 24_000;
-/** Quieter than any part of a word. */
-const SILENCE = 0.004;
-
-/** The model adds about 0.4 s of silence before the first word and 0.7 s after the last one. */
-export function trimSilence(audio: Float32Array, endsSentence: boolean): Float32Array {
-  const first = audio.findIndex((v) => Math.abs(v) > SILENCE);
-  if (first === -1) return audio;
-  const last = audio.findLastIndex((v) => Math.abs(v) > SILENCE);
-  const pause = endsSentence ? 0.3 : 0.12;
-  return audio.slice(Math.max(0, first - 0.04 * RATE), Math.min(audio.length, last + pause * RATE));
-}
 
 /** Each voice is one Kokoro preset or a weighted mix of them. Kokoro and its presets are Apache 2.0. */
 export const RECIPES: Record<NaturalVoiceId, { mix: Record<string, number>; speed: number }> = {
@@ -42,12 +32,6 @@ export const DELIVERY: Record<Mood, { rate: number; pitch: number }> = {
   SEDUCTIVE: { rate: 0.82, pitch: 0.95 },
 };
 const PLAIN = { rate: 1, pitch: 1 };
-
-export interface Synthesizer {
-  /** Returns a WAV file. */
-  say(text: string, voice: NaturalVoiceId, mood?: Mood): Promise<Uint8Array>;
-}
-export type LoadSynthesizer = (cacheDir: string, onPercent: (percent: number) => void) => Promise<Synthesizer>;
 
 /** Loads the model, downloading it into `cacheDir` first if it is not there. */
 export const loadKokoro: LoadSynthesizer = async (cacheDir, onPercent) => {
@@ -93,7 +77,8 @@ export const loadKokoro: LoadSynthesizer = async (cacheDir, onPercent) => {
 
   return {
     // SpeechService calls this for one sentence at a time, so `current` cannot change halfway.
-    async say(text, voice, mood) {
+    async say(line, voice, mood) {
+      const text = speakable(withoutSounds(line));
       current = voice;
       const { rate, pitch } = mood ? DELIVERY[mood] : PLAIN;
       const { mix, speed } = RECIPES[voice];

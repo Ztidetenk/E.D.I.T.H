@@ -80,6 +80,8 @@ Listening needs a browser that recognises speech on the device: desktop Chrome 1
 
 "Get natural voices" downloads [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) once (about 330 MB, Apache 2.0) from Hugging Face into `.edith/voice`. After that the server makes the speech itself and works offline. Velvet is the default. Delete that folder to remove the voices.
 
+Velvet acts with [Chatterbox Turbo](https://huggingface.co/ResembleAI/chatterbox-turbo-ONNX) (MIT, about 1 GB, in `.edith/voice-acting`). It downloads by itself once the voices above are there. She has a tone for each mood, and Claude can write sounds such as `[sigh]` into her lines, which you hear and don't see. It runs on the graphics card, or on the processor where that is faster or the only way. The voice menu shows which one and how fast. If it can't keep up with speech, Velvet stays with the small model. `EDITH_VOICE_DEVICE=cpu` keeps it off the graphics card. The tones in `server/src/speech/velvet` were made from computer speech, so no person was recorded.
+
 The Intel Wire shows a Voice entry for each spoken line, with the time to the first sound, or the reason when she could not speak. With several HUD windows open, the one you looked at last speaks, even while it is hidden.
 
 Hold Ctrl+Space, the voice button or the microphone in the command bar while you speak, and let go when you are done. There is no wake word: the microphone is off at all other times. The command lands in the command bar for you to check, unless you turn on "Auto-send". "Stand down all drones" always works at once. Holding the key also stops E.D.I.T.H. when she is speaking, and she stays quiet until you let go. The key works while the HUD window has the focus. To use another key, click "Talk key" in the voice panel and press it. If a key does nothing there, Windows or another program takes it first.
@@ -95,7 +97,7 @@ E.D.I.T.H. has five moods: `TSUNDERE` (her usual self), `PROUD`, `ANNOYED`, `FLU
 
 Claude only gets a letter for each mood, because it kept writing the names into its sentences. A name that still turns up in a reply, for example copied from earlier in the conversation, is taken out before the HUD shows or says it.
 
-The rules are in `server/src/moodEngine.ts`. The mood is sent as a note in front of your command, because the processes that are kept ready have started before it is known. Colours and pace are in `client/src/lib/mood.ts`. The browser's voices use the rate and pitch in `client/src/voice/speech.ts`. The natural voices use `DELIVERY` in `server/src/speech/kokoro.ts`: the model has no pitch setting, so the audio plays slightly faster or slower instead, in smaller steps.
+The rules are in `server/src/moodEngine.ts`. The mood is sent as a note in front of your command, because the processes that are kept ready have started before it is known. Colours and pace are in `client/src/lib/mood.ts`. The browser's voices use the rate and pitch in `client/src/voice/speech.ts`. Velvet has a recording for each tone, used in `server/src/speech/chatterbox.ts`. The small voices use `DELIVERY` in `server/src/speech/kokoro.ts`: the model has no pitch setting, so the audio plays slightly faster or slower instead, in smaller steps.
 
 ## Smooth motion
 

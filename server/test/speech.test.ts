@@ -6,9 +6,12 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { NATURAL_VOICES, type SpeechStatus } from "@edith/shared/speech";
+import { MOODS } from "@edith/shared/mood";
+import { NATURAL_VOICES, type SpeechStatus, tidySounds, withoutSounds } from "@edith/shared/speech";
+import { level, readSpeaker, sample, script } from "../src/speech/chatterbox.ts";
 import { engineLoader } from "../src/speech/engineProcess.ts";
-import { type LoadSynthesizer, RECIPES, trimSilence } from "../src/speech/kokoro.ts";
+import { RECIPES } from "../src/speech/kokoro.ts";
+import { type LoadSynthesizer, toWav, trimSilence } from "../src/speech/synthesizer.ts";
 import { SpeechService } from "../src/speech/speechService.ts";
 
 let dir: string;
@@ -113,7 +116,7 @@ it("skips a sentence that was cancelled before its turn", async () => {
 });
 
 it("runs the engine in its own process, and starts a new one after a crash", async () => {
-  const engine = engineLoader(fileURLToPath(new URL("./fixtures/fake-engine.js", import.meta.url)));
+  const engine = engineLoader("kokoro", fileURLToPath(new URL("./fixtures/fake-engine.js", import.meta.url)));
   try {
     const voice = await engine.load(dir, () => {});
     const say = async (text: string) => new TextDecoder().decode(await voice.say(text, "velvet"));
@@ -145,4 +148,64 @@ it("cuts the silence around the words and keeps a short pause", () => {
   expect(seconds(true)).toBeCloseTo(1.34, 2);
   expect(seconds(false)).toBeCloseTo(1.16, 2);
   expect(trimSilence(new Float32Array(10), true)).toHaveLength(10);
+});
+
+it("goes on without the graphics card after it brought the engine down", async () => {
+  const engine = engineLoader("chatterbox", fileURLToPath(new URL("./fixtures/fake-engine.js", import.meta.url)));
+  try {
+    expect((await engine.load(dir, () => {})).note).toBe("processor");
+  } finally {
+    engine.stop();
+  }
+}, 20_000);
+
+it("keeps the finished files of a broken download when the loader can go on from them", async () => {
+  let tries = 0;
+  const load: LoadSynthesizer = async (cache) => {
+    if (tries++) expect(existsSync(path.join(cache, "whole"))).toBe(true);
+    writeFileSync(path.join(cache, "whole"), "");
+    if (tries === 1) throw new Error("offline");
+    return { note: "graphics card, 5.0x", say: async () => new Uint8Array() };
+  };
+  const speech = new SpeechService(path.join(dir, "voice"), load, () => {}, true);
+  await speech.download();
+  expect(speech.installed).toBe(false);
+  await speech.download();
+  expect(speech.status).toEqual({ state: "ready", note: "graphics card, 5.0x" });
+});
+
+it("turns stage directions into the sounds the model knows, and hides those", () => {
+  expect(tidySounds("*sighs* Fine. [Laughs softly] (giggling) [chuckle] [smirks] Done.")).toBe("[sigh] Fine. [laugh] [chuckle] [chuckle]  Done.");
+  expect(tidySounds("That's *really* it (see the notes), or [this](https://x.y).")).toBe("That's *really* it (see the notes), or [this](https://x.y).");
+  expect(withoutSounds("[sigh] Fine. It works [laugh]. Again? [gasp]")).toBe("Fine. It works. Again?");
+});
+
+it("writes a line the way the acting model reads it best", () => {
+  expect(script("[sigh] tch\u2026 it\u2019s fine \u2014 really")).toBe("[sigh] Ugh... it's fine, really.");
+  expect(script("Again?")).toBe("Again?");
+});
+
+it("picks likely tokens and avoids repeating itself", () => {
+  const logits = new Float32Array([0, 5, 4.9, -20]);
+  expect(sample(logits, new Set(), () => 0)).toBe(1);
+  expect(sample(logits, new Set([1]), () => 0)).toBe(2);
+  expect(sample(logits, new Set(), () => 0.9999)).not.toBe(3);
+});
+
+it("has a whole recording for each tone of Velvet", async () => {
+  expect(MOODS).toHaveLength(5);
+  for (const tone of ["plain", "proud", "annoyed", "flustered", "seductive"]) {
+    const speaker = await readSpeaker(tone);
+    expect(speaker.tokens.length).toBeGreaterThan(100);
+    expect(Math.max(...speaker.tokens)).toBeLessThan(6561);
+    expect([speaker.features, speaker.mel, speaker.embedding].every((part) => part.every(Number.isFinite))).toBe(true);
+  }
+});
+
+it("writes a WAV file at an even loudness", () => {
+  const quiet = Float32Array.from({ length: 2400 }, (_, i) => 0.03 * Math.sin(i / 5));
+  const loud = level(quiet);
+  expect(Math.max(...loud)).toBeCloseTo(0.18, 1);
+  const wav = Buffer.from(toWav(loud, 24_000));
+  expect([wav.toString("latin1", 0, 4), wav.readUInt32LE(24), wav.length]).toEqual(["RIFF", 24_000, 44 + 4800]);
 });

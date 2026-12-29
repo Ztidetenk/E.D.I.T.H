@@ -1,3 +1,4 @@
+import { tidySounds, withoutSounds } from "@edith/shared/speech";
 import { lastMood, type Mood, stripMood } from "@edith/shared/mood";
 import type { BrainEvent, BrainResult } from "@edith/shared/protocol";
 
@@ -149,21 +150,27 @@ export class StreamReader {
     this.#tagged = mood;
     const end = this.#unspoken.toLowerCase().lastIndexOf("</hud>");
     if (end === -1) return events;
-    const { hud } = splitHud(this.#unspoken.slice(0, end + "</hud>".length));
+    const spoken = takeSpoken(this.#unspoken.slice(0, end + "</hud>".length)).spoken;
+    const hud = withoutSounds(spoken).trim();
     this.#unspoken = this.#unspoken.slice(end + "</hud>".length);
     this.#tagged = lastMood(this.#unspoken);
-    if (hud) events.push({ type: "brain.hud", requestId: this.#requestId, hud });
+    if (hud) events.push({ type: "brain.hud", requestId: this.#requestId, hud, ...(spoken !== hud && { spoken }) });
     return events;
   }
 }
 
 export function splitHud(answer: string): { hud: string | null; text: string } {
+  const { spoken, text } = takeSpoken(answer);
+  return { hud: withoutSounds(spoken).trim() || null, text };
+}
+
+function takeSpoken(answer: string): { spoken: string; text: string } {
   const spoken: string[] = [];
   const text = stripMood(answer).replace(/<hud>([\s\S]*?)<\/hud>/gi, (_, line: string) => {
-    if (line.trim()) spoken.push(line.trim());
+    if (line.trim()) spoken.push(tidySounds(line.trim()));
     return "";
   });
-  return { hud: spoken.join(" ") || null, text: text.trim() };
+  return { spoken: spoken.join(" "), text: text.trim() };
 }
 
 function toolTarget(input: unknown): string {
