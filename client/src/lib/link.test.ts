@@ -95,6 +95,6 @@ test("the mood follows the server, and TACTICAL hides what she wrote before", ()
   expect(lookOf(getHud())).toBe(PLAIN_LOOK);
   expect(isEntryHidden(last(), getHud().persona)).toBe(true);
   // The answer to an earlier message must not switch her back.
-  apply({ type: "edith:mood", mood: "TSUNDERE", reason: "", persona: "TACTICAL" });
+  apply({ type: "edith:mood", mood: "SENTIENT_ROGUE", reason: "", persona: "TACTICAL" });
   expect(getHud().persona).toBe("TACTICAL");
 });

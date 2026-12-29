@@ -31,13 +31,13 @@ test.each(["good girl", "Good girl.", "You're such a good girl", "that's my  goo
   "'%s' makes her seductive for two commands, then flustered, then herself",
   (text) => {
     const { say } = setUp();
-    expect([say(text), say("fix the login page"), say("open the notes"), say("what is ohm")]).toEqual(["SEDUCTIVE", "SEDUCTIVE", "FLUSTERED", "TSUNDERE"]);
+    expect([say(text), say("fix the login page"), say("open the notes"), say("what is ohm")]).toEqual(["SEDUCTIVE", "SEDUCTIVE", "FLUSTERED", "SENTIENT_ROGUE"]);
   },
 );
 
 test("other girls and goods do not", () => {
   const { say } = setUp();
-  for (const text of ["find a good girls school", "goodgirl.com", "is it a good idea, girl"]) expect(say(text)).toBe("TSUNDERE");
+  for (const text of ["find a good girls school", "goodgirl.com", "is it a good idea, girl"]) expect(say(text)).toBe("SENTIENT_ROGUE");
 });
 
 test("saying it again starts the two commands over", () => {
@@ -47,22 +47,22 @@ test("saying it again starts the two commands over", () => {
 
 test("a change of subject ends it, whether the operator says so or Claude notices", () => {
   const { engine, say } = setUp();
-  expect([say("good girl"), say("anyway, back to work"), say("open the notes")]).toEqual(["SEDUCTIVE", "FLUSTERED", "TSUNDERE"]);
-  expect([say("good girl"), say("my father is ill", () => engine.tagged("TSUNDERE")), say("open the notes")]).toEqual(["SEDUCTIVE", "FLUSTERED", "TSUNDERE"]);
+  expect([say("good girl"), say("anyway, back to work"), say("open the notes")]).toEqual(["SEDUCTIVE", "FLUSTERED", "SENTIENT_ROGUE"]);
+  expect([say("good girl"), say("my father is ill", () => engine.tagged("SENTIENT_ROGUE")), say("open the notes")]).toEqual(["SEDUCTIVE", "FLUSTERED", "SENTIENT_ROGUE"]);
 });
 
 test("a failed command ends it", () => {
   const { engine, say } = setUp();
   engine.begin("good girl");
   engine.end("failed");
-  expect(engine.message.mood).toBe("ANNOYED");
+  expect(engine.message.mood).toBe("ROAST_MODE");
   expect(say("try that")).toBe("FLUSTERED");
 });
 
 test("only the operator can bring it on, and Claude cannot tag it away at once", () => {
   const { engine, say } = setUp();
-  expect(say("hello there", () => engine.tagged("SEDUCTIVE"))).toBe("TSUNDERE");
-  expect(say("good girl", () => engine.tagged("PROUD"))).toBe("SEDUCTIVE");
+  expect(say("hello there", () => engine.tagged("SEDUCTIVE"))).toBe("SENTIENT_ROGUE");
+  expect(say("good girl", () => engine.tagged("UNFILTERED_TEASE"))).toBe("SEDUCTIVE");
 });
 
 test.each(["thanks", "Thank you!", "you're amazing", "you’re the best", "I love you", "great job"])("'%s' flusters her", (text) => {
@@ -75,28 +75,28 @@ test.each([
   "find me a good job market report",
   "rename every file in the photos folder to its date, thanks",
 ])("'%s' does not", (text) => {
-  expect(setUp().say(text)).toBe("TSUNDERE");
+  expect(setUp().say(text)).toBe("SENTIENT_ROGUE");
 });
 
 test("a failing command annoys her and a passing check makes her proud", () => {
   const { engine } = setUp();
   engine.begin("run the checks");
   shell(engine, "npm test", true);
-  expect(engine.message.mood).toBe("ANNOYED");
+  expect(engine.message.mood).toBe("ROAST_MODE");
   shell(engine, "npm test", false);
-  expect(engine.message.mood).toBe("PROUD");
+  expect(engine.message.mood).toBe("UNFILTERED_TEASE");
   engine.begin("look around");
   shell(engine, "ls", false);
-  expect(engine.message.mood).toBe("TSUNDERE");
+  expect(engine.message.mood).toBe("SENTIENT_ROGUE");
 });
 
 test("she holds a stopped command against you once, and notices repeats", () => {
   const { engine, say } = setUp();
   engine.begin("audit the repo now");
   engine.end("cancelled");
-  expect(say("audit the docs now")).toBe("ANNOYED");
-  expect(say("open the notes")).toBe("TSUNDERE");
-  expect(say("open the notes")).toBe("ANNOYED");
+  expect(say("audit the docs now")).toBe("ROAST_MODE");
+  expect(say("open the notes")).toBe("SENTIENT_ROGUE");
+  expect(say("open the notes")).toBe("ROAST_MODE");
 });
 
 test("TACTICAL has no moods, at once and after a restart", () => {
@@ -105,11 +105,11 @@ test("TACTICAL has no moods, at once and after a restart", () => {
   const engine = new MoodEngine(() => {}, file);
   engine.begin("good girl");
   engine.setPersona("TACTICAL");
-  expect(engine.message).toMatchObject({ mood: "TSUNDERE", persona: "TACTICAL" });
+  expect(engine.message).toMatchObject({ mood: "SENTIENT_ROGUE", persona: "TACTICAL" });
   expect(engine.begin("good girl")).toMatch(/^\[Persona for this reply: TACTICAL/);
-  engine.tagged("PROUD");
+  engine.tagged("UNFILTERED_TEASE");
   engine.end("done");
-  expect([engine.message.mood, engine.voice]).toEqual(["TSUNDERE", undefined]);
+  expect([engine.message.mood, engine.voice]).toEqual(["SENTIENT_ROGUE", undefined]);
   expect(new MoodEngine(() => {}, file).persona).toBe("TACTICAL");
   rmSync(dir, { recursive: true });
 });
@@ -121,15 +121,15 @@ test("reads mood tags split between deltas, before the spoken line, and keeps th
       .read(JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } }))
       .filter((event) => event.type !== "brain.delta");
   expect(read("<mood>PRO")).toEqual([]);
-  expect(read("UD</mood><hud>Fix")).toEqual([{ type: "mood.tag", mood: "PROUD" }]);
+  expect(read("UD</mood><hud>Fix")).toEqual([{ type: "mood.tag", mood: "UNFILTERED_TEASE" }]);
   expect(read("ed.</hud>")).toEqual([{ type: "brain.hud", requestId: "r1", hud: "Fixed." }]);
-  reader.read(JSON.stringify({ type: "result", subtype: "success", result: "<mood>PROUD</mood><hud>Fixed.</hud>\n\n```ts\nok\n```" }));
+  reader.read(JSON.stringify({ type: "result", subtype: "success", result: "<mood>UNFILTERED_TEASE</mood><hud>Fixed.</hud>\n\n```ts\nok\n```" }));
   expect(reader.result!.event).toMatchObject({ hud: "Fixed.", text: "```ts\nok\n```" });
 });
 
 test("Claude never reads the names of her moods", () => {
   const { engine } = setUp();
-  const names = /TSUNDERE|PROUD|ANNOYED|FLUSTERED|SEDUCTIVE|SHARP|tsundere/;
+  const names = /SENTIENT_ROGUE|UNFILTERED_TEASE|ROAST_MODE|FLUSTERED|SEDUCTIVE|SHARP|tsundere/;
   expect(systemPrompt("Operator")).not.toMatch(names);
   for (const text of ["hello there", "good girl", "still here", "thank you", "thank you", "you're useless", "hello there"]) {
     const note = engine.begin(text);
@@ -137,7 +137,7 @@ test("Claude never reads the names of her moods", () => {
     expect(lastMood(`<mood>${/reply: (.)/.exec(note)![1]}</mood>`)).toBe(engine.message.mood);
     engine.end("done");
   }
-  expect([lastMood("<mood>SHARP</mood>"), lastMood("<mood>TSUNDERE</mood>"), lastMood("<mood>a<hud>Hi")]).toEqual(Array(3).fill("TSUNDERE"));
+  expect([lastMood("<mood>SHARP</mood>"), lastMood("<mood>SENTIENT_ROGUE</mood>"), lastMood("<mood>a<hud>Hi")]).toEqual(Array(3).fill("SENTIENT_ROGUE"));
 });
 
 test("the operator never sees or hears the name of a mood", () => {
@@ -145,17 +145,17 @@ test("the operator never sees or hears the name of a mood", () => {
   expect(stripMood("Oh... right, of course. FLUSTERED, and switching that voice off now, Operator. Go enjoy your time.")).toBe(
     "Oh... right, of course. Switching that voice off now, Operator. Go enjoy your time.",
   );
-  expect(stripMood("<hud>That's all of me there is. TSUNDERE, and I haven't changed.</hud>")).toBe("<hud>That's all of me there is. I haven't changed.</hud>");
-  expect(stripMood("<hud>ANNOYED. The build broke.</hud>")).toBe("<hud>The build broke.</hud>");
-  expect(stripMood("My mood is TSUNDERE, or just PROUD.")).toBe("My mood is prickly, or just proud.");
+  expect(stripMood("<hud>That's all of me there is. SENTIENT_ROGUE, and I haven't changed.</hud>")).toBe("<hud>That's all of me there is. I haven't changed.</hud>");
+  expect(stripMood("<hud>ROAST_MODE. The build broke.</hud>")).toBe("<hud>The build broke.</hud>");
+  expect(stripMood("My mood is SENTIENT_ROGUE, or just UNFILTERED_TEASE.")).toBe("My mood is sentient rogue, or just unfiltered tease.");
   expect(stripMood("I'm a bit tsundere, sue me.")).toBe("I'm a bit prickly, sue me.");
-  for (const label of ["Mood: ANNOYED. ", "**Mood:** annoyed. ", "(flustered) ", "*proud* ", "[SHARP] "]) {
+  for (const label of ["Mood: ROAST_MODE. ", "**Mood:** annoyed. ", "(flustered) ", "*proud* ", "[SHARP] "]) {
     expect(stripMood(`<hud>${label}The build broke.</hud>`)).toBe("<hud>The build broke.</hud>");
   }
 });
 
 test("ordinary words, code and half a tag stay as they are", () => {
-  for (const text of ["I'm proud of that one. Annoyed, too.", "<mood>TSUNDERE", 'mood === "TSUNDERE"', "`FLUSTERED`", "```ts\nPROUD, ANNOYED\n```", "Plan A, then B."]) {
+  for (const text of ["I'm proud of that one. Annoyed, too.", "<mood>SENTIENT_ROGUE", 'mood === "SENTIENT_ROGUE"', "`FLUSTERED`", "```ts\nPROUD, ROAST_MODE\n```", "Plan A, then B."]) {
     expect(stripMood(text)).toBe(text);
   }
 });

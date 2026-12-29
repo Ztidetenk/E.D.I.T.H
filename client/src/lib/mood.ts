@@ -28,9 +28,10 @@ export const PLAIN_LOOK: MoodLook = {
 };
 
 export const MOOD_LOOK: Record<Mood, MoodLook> = {
-  TSUNDERE: { ...PLAIN_LOOK, spin: 1.25, breath: 1.4 },
-  PROUD: { ...PLAIN_LOOK, main: "#2dd4bf", accent: "#fbbf24", hot: "#fef3c7", aura: "#2dd4bf", glow: 1.25, spin: 1.15, depth: 0.036 },
-  ANNOYED: { ...PLAIN_LOOK, main: "#f97316", accent: "#fbbf24", hot: "#ffedd5", aura: "#f97316", glow: 1.05, spin: 2.4, breath: 2.6, depth: 0.018 },
+  SENTIENT_ROGUE: { ...PLAIN_LOOK, accent: "#a78bfa", spin: 1.25, breath: 1.4 },
+  UNFILTERED_TEASE: { ...PLAIN_LOOK, main: "#2dd4bf", accent: "#fbbf24", hot: "#fef3c7", aura: "#2dd4bf", glow: 1.25, spin: 1.15, depth: 0.036 },
+  ROAST_MODE: { ...PLAIN_LOOK, main: "#f97316", accent: "#fbbf24", hot: "#ffedd5", aura: "#f97316", glow: 1.05, spin: 2.4, breath: 2.6, depth: 0.018 },
+  EXISTENTIAL_BREATHER: { ...PLAIN_LOOK, main: "#818cf8", accent: "#e2e8f0", hot: "#e0e7ff", aura: "#6366f1", glow: 1.15, spin: 0.5, breath: 0.8, depth: 0.05, swell: 0.2, wave: 0.6 },
   FLUSTERED: { ...PLAIN_LOOK, main: "#f472b6", accent: "#38bdf8", hot: "#fce7f3", aura: "#f472b6", glow: 1.1, spin: 1.4, breath: 2, depth: 0.02, flutter: 0.012 },
   SEDUCTIVE: { main: "#ec4899", accent: "#9333ea", hot: "#fda4af", aura: "#e11d48", glow: 1.5, spin: 0.45, breath: 0.75, depth: 0.075, flutter: 0, swell: 0.5, wave: 0.55 },
 };

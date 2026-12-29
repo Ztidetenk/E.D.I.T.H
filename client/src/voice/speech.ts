@@ -122,9 +122,10 @@ async function fetchAudio(text: string, voice: NaturalVoiceId, mood: Mood | unde
 
 /** How the browser's own voices say a line. The natural voices have theirs in server/src/speech/kokoro.ts. */
 export const DELIVERY: Record<Mood, { rate: number; pitch: number }> = {
-  TSUNDERE: { rate: 1.06, pitch: 1.08 },
-  PROUD: { rate: 1.02, pitch: 1.12 },
-  ANNOYED: { rate: 1.14, pitch: 1 },
+  SENTIENT_ROGUE: { rate: 1.06, pitch: 1.08 },
+  UNFILTERED_TEASE: { rate: 1.02, pitch: 1.12 },
+  ROAST_MODE: { rate: 1.14, pitch: 1 },
+  EXISTENTIAL_BREATHER: { rate: 0.93, pitch: 0.96 },
   FLUSTERED: { rate: 1.16, pitch: 1.18 },
   SEDUCTIVE: { rate: 0.82, pitch: 0.86 },
 };
