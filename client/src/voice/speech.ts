@@ -125,7 +125,7 @@ export const DELIVERY: Record<Mood, { rate: number; pitch: number }> = {
   SEDUCTIVE: { rate: 0.82, pitch: 0.86 },
 };
 /** Extra silence between the clauses of a SEDUCTIVE line, so that it sounds unhurried. */
-const LINGER = 180;
+const LINGER = { natural: 300, browser: 180 };
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Resolves when the audio has ended or was cut off. Resolves to false when nothing could be heard. */
@@ -152,7 +152,7 @@ export async function speak(line: string, mood?: Mood): Promise<boolean> {
   let played = false;
   try {
     for (const [i, part] of parts.entries()) {
-      if (i && mood === "SEDUCTIVE") await wait(LINGER);
+      if (i && mood === "SEDUCTIVE") await wait(LINGER.natural);
       const { audio, ms } = await part;
       if (mine !== run) return true;
       await play(audio, () => {
@@ -249,7 +249,7 @@ async function speakWithBrowser(text: string, mood?: Mood): Promise<boolean> {
   if (mine !== run) return true;
   setSpeaking(true);
   for (const [i, part] of (mood === "SEDUCTIVE" ? sentences(text) : [text]).entries()) {
-    if (i) await wait(LINGER);
+    if (i) await wait(LINGER.browser);
     if (mine !== run) return true;
     await utter(part, voice, mood);
   }

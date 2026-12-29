@@ -43,9 +43,9 @@ export const DELIVERY: Record<Mood, { rate: number; pitch: number }> = {
 };
 const PLAIN = { rate: 1, pitch: 1 };
 
-/** Velvet for SEDUCTIVE: the same two presets, with more of the breathy one. */
+/** Velvet for SEDUCTIVE: the same two presets, mostly the breathy one. Picked by ear. */
 const SOFT_VELVET = "velvet, softer";
-const SOFT_MIX = { af_bella: 0.4, af_nicole: 0.6 };
+const SOFT_MIX = { af_bella: 0.15, af_nicole: 0.85 };
 
 export interface Synthesizer {
   /** Returns a WAV file. */
