@@ -100,6 +100,16 @@ Claude only gets a letter for each mood, because it kept writing the names into 
 
 The rules are in `server/src/moodEngine.ts`. The mood is sent as a note in front of your command, because the processes that are kept ready have started before it is known. Colours and pace are in `client/src/lib/mood.ts`. The browser's voices use the rate and pitch in `client/src/voice/speech.ts`. Velvet has a recording for each tone, used in `server/src/speech/chatterbox.ts`. The small voices use `DELIVERY` in `server/src/speech/kokoro.ts`: the model has no pitch setting, so the audio plays slightly faster or slower instead, in smaller steps.
 
+## Avatar
+
+**CORE / AVATAR** under the core puts a character in its place. The core is the default, and the HUD loads nothing of the avatar until you switch.
+
+- She has a face and a stance for each mood, moves her lips to her voice, follows your pointer with her head, and looks away while she works. In `TACTICAL` she stays neutral.
+- The menu next to the switch has three looks. **Load a VRM file** shows a character of your own, in VRM 0.x or 1.0, for example from [VRoid Studio](https://vroid.com/en/studio). The file stays in this browser on your computer. Check its licence yourself. Your own model stays neutral in `SEDUCTIVE`.
+- With low motion on she stands still, and is drawn again only when something about her changes.
+
+The three looks are in `client/public/avatars`. They are made from "Vita", a sample model that VRoid released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/), with the proportions of a grown woman, another face, hair and suit. They are CC0 too. Faces and stances are in `client/src/avatar/acting.ts`.
+
 ## Smooth motion
 
 The core draws at full sharpness and drops a step when your machine misses 60 fps for two seconds. The motion stays the same. The gauge button in the top bar shows the measured frame rate, the sharpness and the graphics chip that Chrome uses.

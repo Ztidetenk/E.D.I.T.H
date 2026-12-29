@@ -40,7 +40,7 @@ const DETAIL_KEY = "edith.detail";
 
 /** A soft round glow, so that no particle ever shows as a square. It fills its
  * square, because the clear rim around a dot costs as much to draw as the dot. */
-function glowTexture(): THREE.Texture {
+export function glowTexture(): THREE.Texture {
   const size = 128;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
@@ -283,7 +283,7 @@ const RINGS = [
 ] as const;
 
 /** Where an element sits once its entrance animation is over. */
-function restingBox(el: HTMLElement) {
+export function restingBox(el: HTMLElement) {
   let x = 0;
   let y = 0;
   for (let at: HTMLElement | null = el; at; at = at.offsetParent as HTMLElement | null) {

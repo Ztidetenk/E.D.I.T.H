@@ -736,3 +736,10 @@ button:disabled {
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
 }
+
+/* ---- Avatar ---- */
+
+/* She fades out above the footer instead of ending in a hard line. */
+.avatar-canvas {
+  mask-image: linear-gradient(to bottom, black 78%, transparent);
+}

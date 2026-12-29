@@ -12,7 +12,7 @@ import { Subtitles } from "./components/Subtitles";
 import { TopBar } from "./components/TopBar";
 import { connect } from "./lib/link";
 import { glassOpacity, setHud, useHud } from "./lib/store";
-import { OrbitalReticle } from "./scene/OrbitalReticle";
+import { Presence } from "./avatar";
 import { GateSlot, VisionControlSlot, VisionSlot, VoiceNoticeSlot, VoiceProvider } from "./slots";
 
 export function App() {
@@ -34,7 +34,7 @@ export function App() {
           data-booted={booted}
         >
           {/* Sits behind the rails, and centres itself on data-core below. */}
-          {orbital && <OrbitalReticle />}
+          {orbital && <Presence />}
           {!orbital && <div className="vignette" aria-hidden />}
           <TopBar />
           <div className="relative flex min-h-0 flex-1 justify-between gap-6 px-7 max-sm:px-3">
