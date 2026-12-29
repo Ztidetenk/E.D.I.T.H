@@ -25,34 +25,50 @@ export interface PersonaSet {
 export const GOOD_GIRL = /\b(good\s+girl|such\s+a\s+good\s+girl|my\s+good\s+girl|whose\s+good\s+girl)\b/i;
 
 /**
- * What Claude calls each mood. It never gets to read "TSUNDERE", because it kept telling the operator that
- * that was its mood. Conversations from before this change still hold the old name, so both are understood.
+ * What Claude calls each mood. A letter, because Claude kept putting the names it read into its sentences,
+ * such as "Of course. FLUSTERED, and switching that off now."
  */
-export const TAG_NAMES: Record<Mood, string> = {
-  TSUNDERE: "SHARP",
-  PROUD: "PROUD",
-  ANNOYED: "ANNOYED",
-  FLUSTERED: "FLUSTERED",
-  SEDUCTIVE: "SEDUCTIVE",
-};
+export const MOOD_LETTERS: Record<Mood, string> = { TSUNDERE: "A", PROUD: "B", ANNOYED: "C", FLUSTERED: "D", SEDUCTIVE: "E" };
 
-const MOOD_TAG = new RegExp(`<mood>\\s*(${MOODS.join("|")}|${TAG_NAMES.TSUNDERE})\\s*(?:</mood>[ \\t]*|(?=<hud>))`, "gi");
-const NAMES = [...MOODS, TAG_NAMES.TSUNDERE].join("|");
-/** Her mood as a label or stage direction: "Mood: ANNOYED.", "(flustered)", "*proud*" or "[SHARP]" at the start of a line. */
+/** Conversations from before the letters still hold the names, so Claude may copy them from there. */
+const NAMES = [...MOODS, "SHARP"].join("|");
+const MOOD_TAG = new RegExp(`<mood>\\s*(${NAMES}|[A-E])\\s*(?:</mood>[ \\t]*|(?=<hud>))`, "gi");
+
+/** A label or stage direction at the start of a line: "Mood: ANNOYED.", "(flustered)", "*proud*" or "[SHARP]". */
 const MOOD_LABEL = new RegExp(
   `(^|\\n|<hud>)[ \\t]*(?:\\*{0,2}(?:current )?mood\\*{0,2}:\\*{0,2}[ \\t]*\\*{0,2}(?:${NAMES})\\b\\*{0,2}[.,]?|\\((?:${NAMES})\\)|\\[(?:${NAMES})\\]|\\*{1,2}(?:${NAMES})\\*{1,2})[ \\t]*`,
   "gi",
 );
-/** The name in a sentence. Quoted or in backticks it is code, so it stays. */
-const LEAKED_NAME = /(?<![\w"'`]|<mood>\s*)tsundere(?![\w"'`])/gi;
+/** The name as a sentence opener that says nothing: "Of course. FLUSTERED, and switching that off now." */
+const MOOD_OPENER = new RegExp(`(^|<hud>|\\n|[.!?\u2026]\\s+)(?:${NAMES})\\b(?:[,;:.!\u2026\u2014-]+\\s*(?:(?:and|but|so)\\s+)?)(\\S)`, "g");
+/** The name in capitals inside a sentence. In quotes or backticks it is code, so it stays. */
+const MOOD_SHOUT = new RegExp(`(?<=^|[\\s(*])(?:${NAMES})(?=$|[\\s.,;:!?)*\u2026])`, "g");
+const TSUNDERE_WORD = /(?<![\w"'`]|<mood>\s*)tsundere(?![\w"'`])/gi;
+const CODE_BLOCK = /(```[\s\S]*?(?:```|$))/;
 
 /** The last whole mood tag in a text, or null. */
 export function lastMood(text: string): Mood | null {
   const name = [...text.matchAll(MOOD_TAG)].at(-1)?.[1]?.toUpperCase();
-  return MOODS.find((mood) => mood === name || TAG_NAMES[mood] === name) ?? null;
+  if (!name) return null;
+  return MOODS.find((mood) => mood === name || MOOD_LETTERS[mood] === name) ?? "TSUNDERE";
 }
 
-/** The text without mood tags, and without the mood name that the operator does not want to hear. */
+/**
+ * The text without mood tags, and without the mood names that the operator does not want to hear.
+ * Give it the whole text so far, not its own earlier result: half a name only shows once the rest is there.
+ */
 export function stripMood(text: string): string {
-  return text.replace(MOOD_TAG, "").replace(MOOD_LABEL, "$1").replace(LEAKED_NAME, "prickly");
+  return text
+    .replace(MOOD_TAG, "")
+    .split(CODE_BLOCK)
+    .map((part, i) => (i % 2 ? part : withoutNames(part)))
+    .join("");
+}
+
+function withoutNames(text: string): string {
+  return text
+    .replace(MOOD_LABEL, "$1")
+    .replace(MOOD_OPENER, (_, before: string, next: string) => before + next.toUpperCase())
+    .replace(TSUNDERE_WORD, "prickly")
+    .replace(MOOD_SHOUT, (name) => name.toLowerCase());
 }

@@ -127,18 +127,35 @@ test("reads mood tags split between deltas, before the spoken line, and keeps th
   expect(reader.result!.event).toMatchObject({ hud: "Fixed.", text: "```ts\nok\n```" });
 });
 
-test("Claude never reads the name of her usual mood, and the operator never hears it", () => {
+test("Claude never reads the names of her moods", () => {
   const { engine } = setUp();
-  expect(engine.begin("how do you feel")).toContain("SHARP");
-  expect(engine.begin("how do you feel again")).not.toMatch(/tsundere/i);
-  expect(systemPrompt("Operator")).not.toMatch(/tsundere/i);
-  expect([lastMood("<mood>SHARP</mood>"), lastMood("<mood>TSUNDERE</mood>"), lastMood("<mood>sharp<hud>Hi")]).toEqual(Array(3).fill("TSUNDERE"));
-  expect(stripMood("<mood>SHARP</mood><hud>My mood is TSUNDERE, and I haven't changed.</hud>")).toBe("<hud>My mood is prickly, and I haven't changed.</hud>");
+  const names = /TSUNDERE|PROUD|ANNOYED|FLUSTERED|SEDUCTIVE|SHARP|tsundere/;
+  expect(systemPrompt("Operator")).not.toMatch(names);
+  for (const text of ["hello there", "good girl", "still here", "thank you", "thank you", "you're useless", "hello there"]) {
+    const note = engine.begin(text);
+    expect(note).not.toMatch(names);
+    expect(lastMood(`<mood>${/reply: (.)/.exec(note)![1]}</mood>`)).toBe(engine.message.mood);
+    engine.end("done");
+  }
+  expect([lastMood("<mood>SHARP</mood>"), lastMood("<mood>TSUNDERE</mood>"), lastMood("<mood>a<hud>Hi")]).toEqual(Array(3).fill("TSUNDERE"));
+});
+
+test("the operator never sees or hears the name of a mood", () => {
+  // Word for word from the operator's screen.
+  expect(stripMood("Oh... right, of course. FLUSTERED, and switching that voice off now, Operator. Go enjoy your time.")).toBe(
+    "Oh... right, of course. Switching that voice off now, Operator. Go enjoy your time.",
+  );
+  expect(stripMood("<hud>That's all of me there is. TSUNDERE, and I haven't changed.</hud>")).toBe("<hud>That's all of me there is. I haven't changed.</hud>");
+  expect(stripMood("<hud>ANNOYED. The build broke.</hud>")).toBe("<hud>The build broke.</hud>");
+  expect(stripMood("My mood is TSUNDERE, or just PROUD.")).toBe("My mood is prickly, or just proud.");
   expect(stripMood("I'm a bit tsundere, sue me.")).toBe("I'm a bit prickly, sue me.");
   for (const label of ["Mood: ANNOYED. ", "**Mood:** annoyed. ", "(flustered) ", "*proud* ", "[SHARP] "]) {
     expect(stripMood(`<hud>${label}The build broke.</hud>`)).toBe("<hud>The build broke.</hud>");
   }
-  expect(stripMood("I'm proud of that one.")).toBe("I'm proud of that one.");
-  // Half a tag must stay whole until the rest arrives, and code stays exact.
-  for (const text of ["<mood>TSUNDERE", 'mood === "TSUNDERE"', "`TSUNDERE`"]) expect(stripMood(text)).toBe(text);
+});
+
+test("ordinary words, code and half a tag stay as they are", () => {
+  for (const text of ["I'm proud of that one. Annoyed, too.", "<mood>TSUNDERE", 'mood === "TSUNDERE"', "`FLUSTERED`", "```ts\nPROUD, ANNOYED\n```", "Plan A, then B."]) {
+    expect(stripMood(text)).toBe(text);
+  }
 });

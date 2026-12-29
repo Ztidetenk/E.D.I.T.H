@@ -30,10 +30,11 @@ export class ReplyVoice {
         return spokenLine({ hud: this.#hud });
       case "brain.delta": {
         if (this.#opened || typeof m.text !== "string") return null;
-        this.#text = stripMood(this.#text + m.text);
-        const opening = OPENING.exec(this.#text)?.[1];
+        this.#text += m.text;
+        const text = stripMood(this.#text);
+        const opening = OPENING.exec(text)?.[1];
         // After a <hud> line, the rest is detail for the Intel Log.
-        if (!opening || /<\/?hud>/i.test(this.#text)) return null;
+        if (!opening || /<\/?hud>/i.test(text)) return null;
         this.#opened = true;
         return hudLine(opening) || null;
       }

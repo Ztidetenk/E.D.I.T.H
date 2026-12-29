@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { GOOD_GIRL, isPersona, type Mood, type MoodMessage, type Persona, TAG_NAMES } from "@edith/shared/mood";
+import { GOOD_GIRL, isPersona, type Mood, MOOD_LETTERS, type MoodMessage, type Persona } from "@edith/shared/mood";
 import type { BrainEvent } from "@edith/shared/protocol";
 import { Bond } from "./bond.ts";
 
@@ -160,13 +160,13 @@ export class MoodEngine {
 
     const more =
       this.#mood === "SEDUCTIVE" && !this.#held
-        ? " If the operator has clearly moved on to an unrelated or serious subject, tag FLUSTERED instead and catch yourself."
+        ? ` If the operator has clearly moved on to an unrelated or serious subject, use tag ${MOOD_LETTERS.FLUSTERED} instead and catch yourself.`
         : this.#held || this.#mood === "SEDUCTIVE"
           ? ""
-          : " Switch to PROUD, ANNOYED or FLUSTERED if what happens calls for it, and tag that one.";
+          : " Change your manner and the letter if what happens calls for it.";
     const feelings = this.#bond.hear(GOOD_GIRL.test(text) || praised ? "praise" : insulted ? "insult" : thanked ? "thanks" : "command");
     const manner = this.#embarrassed ? AFTERGLOW : MANNER[this.#mood];
-    return `[Mood for this reply: ${TAG_NAMES[this.#mood]}, because: ${this.#reason}. ${manner}${more} ${feelings}]`;
+    return `[Mood tag for this reply: ${MOOD_LETTERS[this.#mood]}. Why: ${this.#reason}. ${manner}${more} ${feelings}]`;
   }
 
   /** Claude tagged its own mood. */

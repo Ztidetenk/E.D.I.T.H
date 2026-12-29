@@ -93,7 +93,7 @@ E.D.I.T.H. has five moods: `TSUNDERE` (her usual self), `PROUD`, `ANNOYED`, `FLU
 - She remembers how you treat her, in `.edith/bond.json` in your home folder. Praise brings her closer, insults annoy her and set her back, and days apart let it fade a little. She also notices when you have been away for hours or are still up late at night. The idea comes from the mood system of [WaifuAI](https://github.com/altesco/WaifuAI). Delete the file to start over.
 - **PERSONA** in the top bar switches between `LIVELY` and `TACTICAL`. Tactical is serious at once: no moods, the plain voice and colours, and what she is saying stops. Spoken lines from before stay off the screen, and so do Intel Log entries about "good girl". The server remembers the choice in `.edith/persona.json` in your home folder.
 
-Claude knows her usual self only as `SHARP`, because it kept saying "tsundere" aloud. If the name still turns up in a reply, the HUD shows and says "prickly" instead.
+Claude only gets a letter for each mood, because it kept writing the names into its sentences. A name that still turns up in a reply, for example copied from earlier in the conversation, is taken out before the HUD shows or says it.
 
 The rules are in `server/src/moodEngine.ts`. The mood is sent as a note in front of your command, because the processes that are kept ready have started before it is known. Colours and pace are in `client/src/lib/mood.ts`. The browser's voices use the rate and pitch in `client/src/voice/speech.ts`. The natural voices use `DELIVERY` in `server/src/speech/kokoro.ts`: the model has no pitch setting, so the audio plays slightly faster or slower instead, in smaller steps.
 

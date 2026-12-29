@@ -269,7 +269,7 @@ test("sends the mood before Claude starts, tells Claude, and settles it afterwar
   hud.send({ type: "brain.prompt", requestId: "r1", text: "good girl" });
   const result = await hud.until(is("brain.result"));
   expect(result).toMatchObject({ mood: "SEDUCTIVE" });
-  expect(spawned().prompt).toMatch(/^\[Mood for this reply: SEDUCTIVE[^]*\]\n\ngood girl$/);
+  expect(spawned().prompt).toMatch(/^\[Mood tag for this reply: E[^]*\]\n\ngood girl$/);
   const types = hud.received.map((m) => (m.type === "edith:mood" ? m.mood : m.type));
   expect(types.indexOf("SEDUCTIVE")).toBeLessThan(types.indexOf("brain.start"));
   expect(types.indexOf("SEDUCTIVE")).toBeGreaterThan(-1);
