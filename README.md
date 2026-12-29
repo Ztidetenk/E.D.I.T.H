@@ -117,25 +117,31 @@ Prompts in Stark Protocols are always routed by their wording. Drones use the mo
 
 ## Confirmation gate
 
-Each `claude` that E.D.I.T.H. starts gets a hook that sends every shell command to the server before it runs. Risky ones (`rm`, `git reset --hard`, `git push --force`, `del` and similar, listed in `server/src/gate/classify.ts`) wait up to 5 minutes for CONFIRM or ABORT on the HUD. A timeout, a stopped server or a failed hook blocks the command. It needs Claude Code 2.1.295 or later.
+E.D.I.T.H. **never asks by default**: she runs, writes, deletes and sends without a question, and so do Claude drones. The shield button in the top bar changes that, and the choice is kept:
 
-It guards against accidents, not against a program that is trying to get around it:
+| Ask me | What waits for you |
+| --- | --- |
+| Never | Nothing |
+| Risky only | Risky commands and protocols with `requireConfirmation`, on the crimson lock |
+| New actions | The same, and everything Claude Code would ask permission for, on an ice-blue card |
+
+With Never, nothing checks a command before it runs, and a deleted file may be gone for good. She is told to delete, overwrite, send or publish only what you asked for, but that is an instruction, not a lock.
+
+Each `claude` that E.D.I.T.H. starts gets hooks that send tool calls to the server first. It needs Claude Code 2.1.295 or later. A question waits up to 5 minutes for an answer by click or voice. A timeout, a stopped server or a failed hook blocks the action.
+
+Risky commands are `rm`, `git reset --hard`, `git push --force`, `del` and similar, listed in `server/src/gate/classify.ts`. That list guards against accidents, not against a program that is trying to get around it:
 
 - It reads the command text, so it cannot see what a script or build task does once started.
-- It covers shell commands. File edits and MCP tools ask as described under Permissions.
+- It covers shell commands. File edits and MCP tools ask only with New actions.
 - Commands you type yourself in a shell drone are not checked, and neither is a `claude` you start there.
 
-### Permissions
-
-Claude Code asks before it runs most commands, writes outside the working folder, opens a web page or uses an MCP tool. `claude -p` cannot show that question, so a `PermissionRequest` hook puts it on the HUD: an ice-blue card, not the crimson lock. The run waits up to 5 minutes for **Allow once**, **Always allow** or **Deny**, by click or voice, and then carries on. Edits inside the working folder and web searches still need no answer. Claude drones ask in their own terminal.
-
-**Always allow** is narrow, and the shield button in the top bar lists every entry and takes it back:
+With New actions, edits inside the working folder and web searches still need no answer, and Claude drones ask in their own terminal. A change reaches running drones only partly, so redeploy them. **Always allow** on a card is narrow, and the shield button lists every entry and takes it back:
 
 - A command: the exact text, shell and folder, until a script it names changes. Files that the script loads are not checked.
 - A file: that one file. A web page: that exact address.
 - Not offered for risky commands, MCP tools, commands with variables or code from the internet, or files in dot folders and system folders.
 
-The list is in `.edith/allowed.json` in your home folder. The server reads it only when it starts, and Claude's file tools cannot change it.
+Your choices are in `.edith/allowed.json` in your home folder. The server reads it only when it starts, and Claude's file tools cannot change it.
 
 To gate something else on the server, use `gate.runCommand` or `gate.runProtocol` from `server/src/gate/module.ts`.
 

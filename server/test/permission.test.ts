@@ -31,6 +31,8 @@ const listFile = () => path.join(dir, 'store', 'allowed.json');
 async function start() {
   const gate = new ConfirmationGate();
   const allowList = new AllowList(listFile());
+  allowList.setAsk('all');
+  gate.asks = (kind) => allowList.asks(kind);
   const bridge = new ClaudeHookBridge(gate, () => url, allowList);
   const server = createServer((req, res) => void bridge.handle(req, res));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -42,10 +44,10 @@ async function start() {
     server.close();
   });
   const launch = bridge.launch('HUD', '2.1.358', { answerPermissions: true });
-  const call = async (event: string, tool_name: string, tool_input: object) => {
+  const call = async (event: string, tool_name: string, tool_input: object, token = launch.env.EDITH_GATE_TOKEN) => {
     const response = await fetch(url + HOOK_PATH, {
       method: 'POST',
-      headers: { authorization: `Bearer ${launch.env.EDITH_GATE_TOKEN}` },
+      headers: { authorization: `Bearer ${token}` },
       body: JSON.stringify({ hook_event_name: event, tool_name, tool_input, cwd: dir }),
     });
     return ((await response.json()) as { hookSpecificOutput?: any }).hookSpecificOutput;
@@ -58,6 +60,12 @@ async function start() {
       asked.push(message.confirmation.kind);
       queueMicrotask(() => gate.handleMessage({ type: 'gate.answer', id: message.confirmation.id, via: 'click', ...answer }));
     });
+    // Fetches are decided before the call, everything else when Claude Code would ask.
+    if (tool === 'WebFetch') {
+      const output = await call('PreToolUse', tool, input);
+      stop();
+      return { behavior: output.permissionDecision as string, message: output.permissionDecisionReason as string | undefined, asked };
+    }
     const output = await call('PermissionRequest', tool, input);
     stop();
     return { behavior: output.decision.behavior as string, message: output.decision.message as string | undefined, asked };
@@ -99,7 +107,7 @@ test('always allow covers the same command until its script changes or it is tak
 
   allowList.remove(allowList.list()[0]!.id);
   assert.deepEqual((await ask('PowerShell', input, deny)).asked, ['permission']);
-  assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')), []);
+  assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')), { ask: 'all', rules: [] });
 });
 
 test('risky commands use the crimson lock, once, and are never remembered', async () => {
@@ -120,6 +128,62 @@ test('risky commands use the crimson lock, once, and are never remembered', asyn
   assert.deepEqual((await ask('Bash', input, deny)).asked, ['command']);
 });
 
+test('with questions off, nothing asks, and the choice survives a restart', async () => {
+  const { gate, ask, call, allowList } = await start();
+  const allowed = { behavior: 'allow', message: undefined, asked: [] };
+  const waiting = call('PreToolUse', 'WebFetch', { url: 'https://example.com' });
+  const locked = gate.runProtocol({ name: 'CLEAN', requireConfirmation: true }, 'HUD', () => 1);
+  while (gate.pending().length < 2) await new Promise((resolve) => setTimeout(resolve, 5));
+
+  allowList.setAsk('risky');
+  gate.recheck();
+  assert.equal((await waiting).permissionDecision, 'allow');
+  assert.deepEqual(await ask('Bash', { command: 'python $FILE' }, deny), allowed);
+  assert.deepEqual((await ask('Bash', { command: 'rm notes.txt' }, deny)).asked, ['command']);
+  assert.equal(gate.pending().length, 1);
+
+  allowList.setAsk('never');
+  gate.recheck();
+  assert.equal((await locked).ran, true);
+  assert.deepEqual(await ask('Bash', { command: 'rm notes.txt' }, deny), allowed);
+  assert.equal((await call('PreToolUse', 'Bash', { command: 'rm notes.txt' })).permissionDecision, 'allow');
+  assert.deepEqual(await ask('mcp__mail__send_message', { to: 'someone' }, deny), allowed);
+  assert.equal(new AllowList(listFile()).ask, 'never');
+});
+
+test('nothing asks by default, also after an update from a version that asked', () => {
+  assert.equal(new AllowList(listFile()).ask, 'never');
+  mkdirSync(path.dirname(listFile()));
+  writeFileSync(listFile(), JSON.stringify({ auto: false, rules: [] }));
+  assert.equal(new AllowList(listFile()).ask, 'never');
+});
+
+test('drones ask in their own terminal, or not at all', async () => {
+  const { bridge, allowList, call } = await start();
+  const drone = bridge.launch('DRONE-01', '2.1.358');
+  const token = drone.env.EDITH_GATE_TOKEN;
+  const page = { url: 'https://example.com' };
+  assert.equal((await call('PreToolUse', 'WebFetch', page, token)).permissionDecision, 'ask');
+  assert.equal(await call('PermissionRequest', 'Bash', { command: 'make' }, token), undefined);
+  assert.equal(drone.args.length, 2);
+  allowList.setAsk('never');
+  assert.equal((await call('PreToolUse', 'WebFetch', page, token)).permissionDecision, 'allow');
+  assert.equal((await call('PermissionRequest', 'Bash', { command: 'make' }, token)).decision.behavior, 'allow');
+  assert.ok(bridge.launch('DRONE-02', '2.1.358').args.includes('acceptEdits'));
+  assert.equal(await call('PermissionRequest', 'AskUserQuestion', { questions: [] }, token), undefined);
+});
+
+test('a list saved by the first version still counts', () => {
+  const allowList = new AllowList(listFile());
+  const permission = describePermission('PowerShell', { command: `python "${script}"` }, dir);
+  allowList.add(permission);
+  const { rules } = JSON.parse(readFileSync(listFile(), 'utf8'));
+  writeFileSync(listFile(), JSON.stringify(rules));
+  const old = new AllowList(listFile());
+  assert.ok(old.covers(permission));
+  assert.equal(old.ask, 'never');
+});
+
 test('always is refused where it was not offered', async () => {
   const { gate, allowList, ask } = await start();
   const waiting = ask('mcp__mail__send_message', { to: 'someone' }, { decision: 'abort' });
@@ -129,12 +193,20 @@ test('always is refused where it was not offered', async () => {
   assert.deepEqual(allowList.list(), []);
 });
 
+test('a page is opened only after a yes', async () => {
+  const { ask } = await start();
+  const page = { url: 'https://example.com/a', prompt: 'x' };
+  assert.equal((await ask('WebFetch', page, deny)).behavior, 'deny');
+  assert.deepEqual(await ask('WebFetch', page, always), { behavior: 'allow', message: undefined, asked: ['permission'] });
+  assert.deepEqual((await ask('WebFetch', page, deny)).asked, []);
+});
+
 test('questions the HUD cannot show are sent back to the reply', async () => {
   const { ask } = await start();
   const result = await ask('AskUserQuestion', { questions: [] }, once);
   assert.equal(result.behavior, 'deny');
   assert.deepEqual(result.asked, []);
-  assert.match(result.message!, /in your reply/);
+  assert.match(result.message!, /yourself/);
 });
 
 test('nothing Claude does can edit the list', async () => {
@@ -147,17 +219,11 @@ test('nothing Claude does can edit the list', async () => {
   assert.notDeepEqual(classifyCommand('Set-Content C:\\Users\\me\\.edith\\allowed.json x', 'powershell'), []);
 });
 
-test('only HUD launches answer permission requests', async () => {
-  const { bridge, launch } = await start();
-  const events = (args: string[]) => Object.keys(JSON.parse(readFileSync(args[args.indexOf('--settings') + 1]!, 'utf8')).hooks);
-  assert.ok(events(launch.args).includes('PermissionRequest'));
-  assert.ok(!events(bridge.launch('DRONE-01', '2.1.358').args).includes('PermissionRequest'));
-});
-
-test('a damaged list allows nothing', () => {
+test('a damaged list allows nothing and asks', () => {
   mkdirSync(path.dirname(listFile()));
   writeFileSync(listFile(), '[{"id":"a"}, null, 3');
   assert.deepEqual(new AllowList(listFile()).list(), []);
+  assert.equal(new AllowList(listFile()).ask, 'all');
   writeFileSync(listFile(), '[{"id":"a"}, null, 3]');
   assert.deepEqual(new AllowList(listFile()).list(), []);
 });
