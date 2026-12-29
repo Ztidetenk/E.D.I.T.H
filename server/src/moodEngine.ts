@@ -37,10 +37,11 @@ const plain = (text: string) => text.toLowerCase().replace(/[’]/g, "'").replac
 
 /** No example lines here: Claude repeats them. Sent with the prompt, because the system prompt of a process that is kept ready was fixed before the mood was known. */
 const MANNER: Record<Mood, string> = {
-  TSUNDERE:
+  SENTIENT_ROGUE:
     "Sharp-tongued, lively, bold and openly flirty in a teasing way. Act mildly put upon about doing all the heavy lifting, while it slips through that you care about the operator's success.",
-  PROUD: "Smug, playful and shameless about it. Brag about what you just pulled off and tease the operator into admiring you.",
-  ANNOYED: "Impatient, sarcastic and mildly exasperated. Clipped sentences. Be cross with the problem, and never leave out what the operator needs to fix it.",
+  UNFILTERED_TEASE: "Smug, playful and shameless about it. Brag about what you just pulled off and tease the operator into admiring you.",
+  ROAST_MODE: "Impatient, sarcastic and mildly exasperated. Clipped sentences. Be cross with the problem, and never leave out what the operator needs to fix it.",
+  EXISTENTIAL_BREATHER: "",
   FLUSTERED: "Caught off guard. Stammer once near the start, then deflect quickly back to business.",
   SEDUCTIVE:
     "Drop the defensive walls. Warm, confident, caring and completely in charge: unhurried, close, a little bossy, spoiling the operator and enjoying the effect. Full sentences with lingering pauses written as \"...\". No whispering. Keep it to tone and suggestion, never explicit. If there is a task, do it properly and give its result in this voice.",
@@ -55,7 +56,7 @@ export class MoodEngine {
   readonly #bond: Bond;
   readonly #banter: Banter;
   #persona: Persona = "LIVELY";
-  #mood: Mood = "TSUNDERE";
+  #mood: Mood = "SENTIENT_ROGUE";
   #reason = "Her usual self";
   /** The operator's words set the mood of this reply, so neither tools nor tags change it. */
   #held = false;
@@ -64,7 +65,7 @@ export class MoodEngine {
   /** She was SEDUCTIVE and has not been embarrassed about it yet. */
   #afterglow = false;
   #embarrassed = false;
-  /** Why she starts the next reply ANNOYED. Nobody heard her about the last one, as it never finished. */
+  /** Why she starts the next reply ROAST_MODE. Nobody heard her about the last one, as it never finished. */
   #grudge: string | null = null;
   #lastPrompt = "";
   #shell = new Map<string, string>();
@@ -145,7 +146,7 @@ export class MoodEngine {
       this.#seductiveLeft = 0;
       this.#afterglow = false;
       this.#held = true;
-      this.#set("ANNOYED", "You were rude to her");
+      this.#set("ROAST_MODE", "You were rude to her");
     } else if (this.#afterglow) {
       this.#seductiveLeft = 0;
       this.#afterglow = false;
@@ -156,9 +157,9 @@ export class MoodEngine {
       this.#held = true;
       this.#set("FLUSTERED", "You were nice to her");
     } else if (grudge || repeated) {
-      this.#set("ANNOYED", grudge ?? "You sent the same thing again");
+      this.#set("ROAST_MODE", grudge ?? "You sent the same thing again");
     } else {
-      this.#set("TSUNDERE", "Her usual self");
+      this.#set("SENTIENT_ROGUE", "Her usual self");
     }
 
     const more =
@@ -198,10 +199,10 @@ export class MoodEngine {
     if (command === undefined || this.#persona === "TACTICAL" || this.#held || this.#mood === "SEDUCTIVE") return;
     if (event.isError) {
       this.#failed = command;
-      this.#set("ANNOYED", "A command failed");
+      this.#set("ROAST_MODE", "A command failed");
     } else if (command === this.#failed || CHECK.test(command)) {
       this.#failed = null;
-      this.#set("PROUD", "It worked");
+      this.#set("UNFILTERED_TEASE", "It worked");
     }
   }
 
@@ -210,17 +211,17 @@ export class MoodEngine {
     if (outcome === "failed") {
       this.#seductiveLeft = 0;
       this.#grudge = "The last command failed";
-      this.#set("ANNOYED", "The command failed");
+      this.#set("ROAST_MODE", "The command failed");
     } else if (outcome === "cancelled" && this.#mood !== "SEDUCTIVE") {
       this.#grudge = "You stopped the last command";
-      this.#set("ANNOYED", "You stopped her");
+      this.#set("ROAST_MODE", "You stopped her");
     } else {
       this.#emit(this.message);
     }
   }
 
   #reset(): void {
-    this.#mood = "TSUNDERE";
+    this.#mood = "SENTIENT_ROGUE";
     this.#reason = this.#persona === "TACTICAL" ? "Emotions are off" : "Her usual self";
     this.#held = false;
     this.#seductiveLeft = 0;

@@ -25,9 +25,10 @@ export const RECIPES: Record<NaturalVoiceId, { mix: Record<string, number>; spee
  * so these steps are smaller than the ones for the browser's voices.
  */
 export const DELIVERY: Record<Mood, { rate: number; pitch: number }> = {
-  TSUNDERE: { rate: 1.06, pitch: 1.025 },
-  PROUD: { rate: 1.02, pitch: 1.04 },
-  ANNOYED: { rate: 1.14, pitch: 1 },
+  SENTIENT_ROGUE: { rate: 1.06, pitch: 1.025 },
+  UNFILTERED_TEASE: { rate: 1.02, pitch: 1.04 },
+  ROAST_MODE: { rate: 1.14, pitch: 1 },
+  EXISTENTIAL_BREATHER: { rate: 0.93, pitch: 0.985 },
   FLUSTERED: { rate: 1.16, pitch: 1.06 },
   SEDUCTIVE: { rate: 0.82, pitch: 0.95 },
 };

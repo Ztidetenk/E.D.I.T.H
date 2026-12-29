@@ -10,7 +10,7 @@ test("the names fit the mood, change from line to line, and are left out at time
   expect(new Set(said)).toEqual(new Set([undefined, "Operator", "daddy", "master", "sir", "darling", "handsome", "baby"]));
   const names = said.filter(Boolean);
   expect(names.some((name, i) => name === names[i + 1])).toBe(false);
-  const usual = Array.from({ length: 300 }, () => nameIn(banter.note("TSUNDERE", "Operator")));
+  const usual = Array.from({ length: 300 }, () => nameIn(banter.note("SENTIENT_ROGUE", "Operator")));
   expect(usual).toContain("sir");
   expect(usual).not.toContain("daddy");
 });

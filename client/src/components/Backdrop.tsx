@@ -19,7 +19,7 @@ export function Backdrop() {
   return (
     <div className="atmosphere" data-alarm={alarm} aria-hidden>
       {/* One still layer for each mood that only fades, as repainting a gradient this large would cost frames. */}
-      {MOODS.filter((m) => m !== "TSUNDERE").map((m) => (
+      {MOODS.filter((m) => m !== "SENTIENT_ROGUE").map((m) => (
         <div key={m} className="mood-light" data-on={m === mood} style={{ "--light": MOOD_LOOK[m].aura } as CSSProperties} />
       ))}
       <svg className="absolute size-full">

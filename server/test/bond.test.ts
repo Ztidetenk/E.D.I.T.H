@@ -59,10 +59,10 @@ test("an insult annoys her, ends the teasing, and the note carries the feeling",
   const engine = new MoodEngine();
   engine.begin("good girl");
   engine.begin("you're so useless");
-  expect(engine.message).toMatchObject({ mood: "ANNOYED", reason: "You were rude to her" });
+  expect(engine.message).toMatchObject({ mood: "ROAST_MODE", reason: "You were rude to her" });
   engine.end("done");
   expect(engine.begin("fix this stupid bug")).toContain("fond");
-  expect(engine.message.mood).toBe("TSUNDERE");
+  expect(engine.message.mood).toBe("SENTIENT_ROGUE");
 });
 
 test("TACTICAL leaves feelings out", () => {

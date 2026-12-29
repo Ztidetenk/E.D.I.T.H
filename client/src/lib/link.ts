@@ -33,7 +33,7 @@ let wanted: Persona | null = null;
 /** Changes the HUD at once. The server follows, for replies from then on. */
 export function setPersona(persona: Persona) {
   wanted = persona;
-  setHud({ persona, mood: "TSUNDERE", moodReason: "" });
+  setHud({ persona, mood: "SENTIENT_ROGUE", moodReason: "" });
   sendMessage({ type: "persona.set", persona } satisfies PersonaSet);
 }
 

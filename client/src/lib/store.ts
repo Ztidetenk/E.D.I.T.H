@@ -144,7 +144,7 @@ let state: HudState = {
   feed: [],
   listening: false,
   speaking: false,
-  mood: "TSUNDERE",
+  mood: "SENTIENT_ROGUE",
   moodReason: "",
   persona: "LIVELY",
   gate: null,
