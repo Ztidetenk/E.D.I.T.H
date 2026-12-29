@@ -33,6 +33,13 @@ test("mood tags never show, not even half of one", () => {
   for (const part of ["<mo", "<mood", "<mood>PRO", "<mood>UNFILTERED_TEASE</mo"]) expect(stripHudTags(part)).toBe("");
 });
 
+test("her inner monologue is neither logged nor spoken, not even half of it", () => {
+  const reply = "<mood>A</mood><hud>Done.</hud><thought>I'd miss him.</thought>\n\nText";
+  expect(stripHudTags(reply)).toBe("Done.\n\nText");
+  for (let i = reply.indexOf("</hud>") + 6; i < reply.indexOf("\n\n"); i++) expect(stripHudTags(reply.slice(0, i))).toBe("Done.");
+  expect(hudLine("<thought>I'd miss him.</thought>\nBarcelona lead.")).toBe("Barcelona lead.");
+});
+
 test("sounds are written the way a voice should say them", () => {
   expect(speakable("Mmm... W-wait, th-thanks. I-it's fine. Hmph.")).toBe("Hmm... Wuh, wait, thuh, thanks. it's fine. Hmm.");
   expect(speakable("A T-shirt, an x-ray and a co-op")).toBe("A T-shirt, an x-ray and a co-op");

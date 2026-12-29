@@ -69,7 +69,7 @@ const TONES: Record<Mood | "NONE", string> = {
   SENTIENT_ROGUE: "plain",
   UNFILTERED_TEASE: "proud",
   ROAST_MODE: "annoyed",
-  EXISTENTIAL_BREATHER: "plain",
+  EXISTENTIAL_BREATHER: "existential",
   FLUSTERED: "flustered",
   SEDUCTIVE: "seductive",
 };

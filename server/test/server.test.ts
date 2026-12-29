@@ -285,6 +285,20 @@ test("turns the personality off for every HUD", async () => {
   expect(spawned().prompt).toContain("Persona for this reply: TACTICAL");
 });
 
+test("sends her inner monologue apart, and only with the personality on", async () => {
+  const hud = await start();
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "muse", body: "avatar" });
+  expect(await hud.until(is("brain.result"))).toMatchObject({ hud: "Scan complete.", thought: "He'd be lost.", text: "You said muse" });
+  expect(hud.received.find(is("brain.thought"))).toMatchObject({ thought: "He'd be lost." });
+  hud.send({ type: "persona.set", persona: "TACTICAL" });
+  hud.received.length = 0;
+  hud.send({ type: "brain.prompt", requestId: "r2", text: "muse" });
+  const quiet = await hud.until((m): m is Of<"brain.result"> => m.type === "brain.result" && m.requestId === "r2");
+  expect(quiet).toMatchObject({ hud: "Scan complete.", text: "You said muse" });
+  expect(quiet.thought).toBeUndefined();
+  expect(hud.received.some(is("brain.thought"))).toBe(false);
+});
+
 test("leaves Claude Code's own slash commands alone", async () => {
   const hud = await start();
   hud.send({ type: "brain.prompt", requestId: "r1", text: "/compact" });

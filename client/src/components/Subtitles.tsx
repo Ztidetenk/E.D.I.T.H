@@ -21,15 +21,16 @@ export function Subtitles() {
   const still = useHud((s) => s.lowMotion);
   const hidden = useHud((s) => last !== undefined && last.status !== "error" && isLineHidden(last, s.persona));
   const line = !last || (hidden && last.status === "running") ? "" : hidden && last.hud ? "The reply is in the Intel log." : lineOf(last);
+  const thought = !hidden && last?.status !== "error" && last?.persona !== "TACTICAL" ? last?.thought : undefined;
   const [faded, setFaded] = useState(false);
   const failed = last?.status === "error";
   useEffect(() => {
     setFaded(false);
     // An error stays until the next command. The full reply is always in the Intel log.
     if (!line || failed || speaking || last?.status === "running") return;
-    const t = setTimeout(() => setFaded(true), 7000 + line.length * 60);
+    const t = setTimeout(() => setFaded(true), 7000 + (line.length + (thought?.length ?? 0)) * 60);
     return () => clearTimeout(t);
-  }, [last?.id, last?.status, line, failed, speaking]);
+  }, [last?.id, last?.status, line, thought, failed, speaking]);
 
   const running = last?.status === "running";
   if (!last || (!line && !running)) return null;
@@ -49,6 +50,9 @@ export function Subtitles() {
         </span>
       ) : (
         <ShinyText text={tool ? `Running ${tool.name}` : "Analyzing"} color="#38bdf8" shineColor="#f0f9ff" speed={1.4} />
+      )}
+      {line && thought && (
+        <p className="monologue mt-1 line-clamp-2 text-[0.6875rem] leading-snug text-slate-300 italic">[Inner monologue: '{thought}']</p>
       )}
     </div>
   );

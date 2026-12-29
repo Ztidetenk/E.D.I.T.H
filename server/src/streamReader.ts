@@ -1,5 +1,5 @@
 import { tidySounds, withoutSounds } from "@edith/shared/speech";
-import { lastMood, type Mood, stripMood } from "@edith/shared/mood";
+import { lastMood, type Mood, stripMood, takeThought } from "@edith/shared/mood";
 import type { BrainEvent, BrainResult } from "@edith/shared/protocol";
 
 type Json = Record<string, unknown>;
@@ -9,6 +9,9 @@ export interface MoodTag {
   type: "mood.tag";
   mood: Mood;
 }
+
+/** Far longer than an inner monologue gets. */
+const MUSING = 1000;
 
 /** Turns the lines of `--output-format stream-json` into BrainEvents and mood tags. */
 export class StreamReader {
@@ -22,6 +25,8 @@ export class StreamReader {
   #answers: string[] = [];
   /** Streamed text that may still become a whole <hud> block. */
   #unspoken = "";
+  /** The end of the streamed text, which may hold an inner monologue. */
+  #thinking = "";
   /** The mood tag that was reported last, until a <hud> block ends. */
   #tagged: Mood | null = null;
 
@@ -77,7 +82,7 @@ export class StreamReader {
     if (message.type === "stream_event" && !fromSubagent) {
       const delta = isObject(message.event) ? message.event.delta : null;
       if (!isObject(delta) || delta.type !== "text_delta" || typeof delta.text !== "string") return [];
-      return [{ type: "brain.delta", requestId, text: delta.text }, ...this.#takeHud(delta.text)];
+      return [{ type: "brain.delta", requestId, text: delta.text }, ...this.#takeHud(delta.text), ...this.#takeThought(delta.text)];
     }
 
     if (message.type === "assistant" || message.type === "user") {
@@ -119,7 +124,7 @@ export class StreamReader {
         this.loginRejected = false;
         this.#answers.push(text);
       }
-      const answer = splitHud(this.#answers.join("\n\n"));
+      const { thought, ...answer } = splitHud(this.#answers.join("\n\n"));
       const errors = Array.isArray(message.errors) ? message.errors.filter((e) => typeof e === "string") : [];
       this.result = {
         isError,
@@ -129,6 +134,7 @@ export class StreamReader {
           requestId,
           sessionId: string(message.session_id) || this.#sessionId,
           ...answer,
+          ...(thought && { thought }),
           denied: Array.isArray(message.permission_denials)
             ? message.permission_denials
                 .filter(isObject)
@@ -157,11 +163,22 @@ export class StreamReader {
     if (hud) events.push({ type: "brain.hud", requestId: this.#requestId, hud, ...(spoken !== hud && { spoken }) });
     return events;
   }
+
+  /** The inner monologue, once it is whole. It is reported apart from the spoken line, so that this one never waits for it. */
+  #takeThought(text: string): BrainEvent[] {
+    this.#thinking = (this.#thinking + text).slice(-MUSING);
+    const end = this.#thinking.toLowerCase().lastIndexOf("</thought>");
+    if (end === -1) return [];
+    const thought = withoutSounds(takeThought(this.#thinking).thought ?? "").trim();
+    this.#thinking = this.#thinking.slice(end + "</thought>".length);
+    return thought ? [{ type: "brain.thought", requestId: this.#requestId, thought }] : [];
+  }
 }
 
-export function splitHud(answer: string): { hud: string | null; text: string } {
-  const { spoken, text } = takeSpoken(answer);
-  return { hud: withoutSounds(spoken).trim() || null, text };
+export function splitHud(answer: string): { hud: string | null; thought: string | null; text: string } {
+  const { thought, text: rest } = takeThought(answer);
+  const { spoken, text } = takeSpoken(rest);
+  return { hud: withoutSounds(spoken).trim() || null, thought: thought && withoutSounds(thought).trim(), text };
 }
 
 function takeSpoken(answer: string): { spoken: string; text: string } {
