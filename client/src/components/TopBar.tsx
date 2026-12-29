@@ -107,14 +107,14 @@ function PersonaToggle() {
       type="button"
       role="switch"
       aria-checked={lively}
-      aria-label="Personality"
-      title={lively ? "Her personality is on. Click for purely serious replies." : "Purely serious. Click to bring her personality back."}
+      aria-label="Emotions"
+      title={lively ? "Her moods, teasing and pet names are on. Click to turn them off, for example around other people." : "Neutral words, voice and colours, safe around other people. Click to bring her emotions back."}
       onClick={() => setPersona(lively ? "TACTICAL" : "LIVELY")}
-      className="btn min-h-0! gap-2! rounded-md! px-2.5! py-1! font-data text-[0.625rem]! tracking-[0.14em]"
+      className="btn min-h-0! gap-2! rounded-md! px-2.5! py-1! font-data text-[0.625rem]! tracking-[0.14em] max-2xl:gap-1! max-2xl:px-2! max-2xl:tracking-[0.04em]"
     >
-      {lively ? <Sparkles className="size-3 text-ice-soft" /> : <Briefcase className="size-3 text-slate-400" />}
-      <span className="text-slate-500 max-2xl:hidden">PERSONA:</span>
-      <Decrypt text={lively ? "LIVELY" : "TACTICAL"} />
+      {lively ? <Sparkles className="size-3 text-ice-soft max-2xl:hidden" /> : <Briefcase className="size-3 text-slate-400 max-2xl:hidden" />}
+      <span className="text-slate-500">EMOTIONS:</span>
+      <Decrypt text={lively ? "ON" : "OFF"} />
     </button>
   );
 }

@@ -17,7 +17,7 @@ import {
   speak,
 } from "./speech";
 import { Menu, Switch, type MenuOption } from "../components/ui";
-import { reticle, useHud } from "../lib/store";
+import { getHud, reticle, useHud } from "../lib/store";
 import { captureTalkKey, setTalkKey } from "./talkKey";
 import { useSharedVoice, useTalkButton } from "./VoiceProvider";
 
@@ -142,11 +142,11 @@ function VoiceSelect() {
       {natural.state === "downloading" && (
         <Download label="Downloading natural voices" percent={natural.percent} />
       )}
-      {acting.state === "downloading" && <Download label="Downloading Velvet's emotions" percent={acting.percent} />}
-      {acting.state === "loading" && <p className="text-xs text-slate-400">Warming up Velvet's emotions...</p>}
+      {acting.state === "downloading" && <Download label="Downloading Velvet's new voice" percent={acting.percent} />}
+      {acting.state === "loading" && <p className="text-xs text-slate-400">Warming up Velvet's new voice...</p>}
       {natural.state === "ready" && acting.state === "absent" && acting.error && (
         <div role="alert" className="flex flex-col gap-1 text-xs text-crimson">
-          <p>Velvet speaks without emotions. {acting.error}</p>
+          <p>Velvet's new voice is not available. {acting.error}</p>
           <button type="button" className="btn w-full" onClick={downloadNatural}>
             Try again
           </button>
@@ -173,7 +173,7 @@ function VoiceSelect() {
             className="icon-btn"
             aria-label="Test voice"
             title="Test voice"
-            onClick={() => void speak(TEST_LINES[testLine++ % TEST_LINES.length]!)}
+            onClick={() => void speak(getHud().persona === "TACTICAL" ? "All systems are online." : TEST_LINES[testLine++ % TEST_LINES.length]!)}
           >
             <Volume2 />
           </button>

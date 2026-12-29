@@ -10,6 +10,9 @@ export interface Synthesizer {
 /** Downloads the model into `dir` if it is not there, and loads it. */
 export type LoadSynthesizer = (dir: string, onPercent: (percent: number) => void, avoidGpu?: boolean) => Promise<Synthesizer>;
 
+/** Slower than this and the pauses between sentences grow longer than the sentences. */
+export const MIN_SPEED = 0.9;
+
 const RATE = 24_000;
 /** Quieter than any part of a word. */
 const SILENCE = 0.004;
@@ -21,6 +24,23 @@ export function trimSilence(audio: Float32Array, endsSentence: boolean): Float32
   const last = audio.findLastIndex((v) => Math.abs(v) > SILENCE);
   const pause = endsSentence ? 0.3 : 0.12;
   return audio.slice(Math.max(0, first - 0.04 * RATE), Math.min(audio.length, last + pause * RATE));
+}
+
+/** Every line at about the same loudness, since the model varies it from one to the next. */
+export function level(audio: Float32Array): Float32Array {
+  let sum = 0;
+  let peak = 0;
+  let count = 0;
+  for (const v of audio) {
+    peak = Math.max(peak, Math.abs(v));
+    if (Math.abs(v) > 0.01) {
+      sum += v * v;
+      count++;
+    }
+  }
+  if (!count) return audio;
+  const gain = Math.min(0.13 / Math.sqrt(sum / count), 0.95 / peak);
+  return audio.map((v) => v * gain);
 }
 
 /** 16-bit mono. */

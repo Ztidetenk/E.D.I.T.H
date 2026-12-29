@@ -31,3 +31,11 @@ test("tactical has no names and no banter", () => {
   expect(note).toContain('The only name for the operator is "Sam"');
   expect(note).not.toMatch(/daddy|master|latest lines/);
 });
+
+test("with emotions off, she is told that others may be around", () => {
+  const engine = new MoodEngine();
+  engine.begin("good girl");
+  engine.setPersona("TACTICAL");
+  expect(engine.voice).toBeUndefined();
+  expect(engine.begin("good girl")).toMatch(/Other people may be listening.*even if the operator flirts/);
+});

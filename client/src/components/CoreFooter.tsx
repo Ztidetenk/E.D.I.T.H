@@ -22,16 +22,21 @@ export function CoreFooter() {
   const light = useHud((s) => lookOf(s).main);
   return (
     <div className="pointer-events-none flex flex-col items-center text-center">
-      <p
-        className="mood-pill pointer-events-auto mb-3 flex items-center gap-2 px-3 py-1 font-data text-[0.625rem] tracking-[0.18em]"
-        style={{ "--light": light } as CSSProperties}
-        title={mood ? reason : "Personality is off"}
-      >
-        <span className="led" aria-hidden />
-        <span>
-          {mood ? "MOOD" : "PERSONA"} <span className="opacity-50">//</span> <Decrypt text={mood ?? "TACTICAL"} />
-        </span>
-      </p>
+      {/* With her emotions off, the place stays empty, so that nothing below it moves. */}
+      {mood ? (
+        <p
+          className="mood-pill pointer-events-auto mb-3 flex items-center gap-2 px-3 py-1 font-data text-[0.625rem] tracking-[0.18em]"
+          style={{ "--light": light } as CSSProperties}
+          title={reason}
+        >
+          <span className="led" aria-hidden />
+          <span>
+            MOOD <span className="opacity-50">//</span> <Decrypt text={mood} />
+          </span>
+        </p>
+      ) : (
+        <div className="mb-3 h-[1.6875rem]" aria-hidden />
+      )}
       <p className="hero pl-[0.42em] text-[2.375rem] leading-none font-medium! tracking-[0.42em]" aria-hidden>
         E.D.I.T.H.
       </p>
