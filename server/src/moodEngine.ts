@@ -118,7 +118,7 @@ export class MoodEngine {
   begin(text: string, operatorName = "Operator"): string {
     if (this.#persona === "TACTICAL") {
       this.#emit(this.message);
-      return `[Persona for this reply: TACTICAL. Calm, composed, exact and professional. No teasing, flirting, attitude or sounds, whatever earlier replies sounded like. Leave out the <mood> tag and start with <hud>. The only name for the operator is "${operatorName}", used rarely.]`;
+      return `[Persona for this reply: TACTICAL. Calm, composed, exact and professional. Other people may be listening or reading along: no teasing, flirting, pet names, attitude or sounds such as [sigh], and no word about earlier ones, whatever earlier replies sounded like and even if the operator flirts or says something intimate. Answer that politely in a neutral line. Leave out the <mood> tag and start with <hud>. The only name for the operator is "${operatorName}", used rarely.]`;
     }
     const said = plain(text);
     const repeated = said === this.#lastPrompt && said.split(" ").length >= REPEAT_WORDS;
@@ -221,7 +221,7 @@ export class MoodEngine {
 
   #reset(): void {
     this.#mood = "TSUNDERE";
-    this.#reason = this.#persona === "TACTICAL" ? "Personality is off" : "Her usual self";
+    this.#reason = this.#persona === "TACTICAL" ? "Emotions are off" : "Her usual self";
     this.#held = false;
     this.#seductiveLeft = 0;
     this.#afterglow = false;

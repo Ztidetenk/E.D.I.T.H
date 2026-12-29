@@ -11,7 +11,7 @@ export type NaturalVoiceId = (typeof NATURAL_VOICES)[number]["id"];
 
 export const VOICE_DOWNLOAD_MB = 330;
 /** The model that lets Velvet act. Without it she still speaks, only flatter. */
-export const ACTING_DOWNLOAD_MB = 1020;
+export const ACTING_DOWNLOAD_MB = 2510;
 
 export type SpeechStatus =
   /** The voice model has not been downloaded. Nothing is fetched until the operator asks. */

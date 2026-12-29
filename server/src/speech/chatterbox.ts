@@ -1,14 +1,12 @@
-import { createWriteStream, existsSync, statSync } from "node:fs";
-import { mkdir, readFile, rename } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { Readable, Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import type { Mood } from "@edith/shared/mood";
 import type { InferenceSession, OnnxValue, Tensor, TypedTensor } from "onnxruntime-node";
-import { type LoadSynthesizer, toWav, trimSilence } from "./synthesizer.ts";
+import { download } from "./download.ts";
+import { level, type LoadSynthesizer, MIN_SPEED, toWav, trimSilence } from "./synthesizer.ts";
 
 /**
- * Chatterbox Turbo by Resemble AI (MIT), which acts: it laughs, sighs and changes its tone with the words.
+ * The backup for computers that can't run Qwen. Chatterbox Turbo by Resemble AI (MIT) acts: it laughs, sighs and changes its tone with the words.
  * A language model writes speech tokens, 25 for a second, and a decoder turns them into sound.
  * The revision is pinned, so an update of the model cannot change her voice.
  */
@@ -39,9 +37,6 @@ const START = 6561;
 const STOP = 6562;
 const SILENCE = 4299;
 
-/** Slower than this and the pauses between sentences grow longer than the sentences. */
-const MIN_SPEED = 0.9;
-
 const TEMPERATURE = 0.8;
 const TOP_K = 1000;
 const TOP_P = 0.95;
@@ -67,9 +62,10 @@ const EMBEDDING = 192;
  * The model copies the tone of what it hears first, much more than it follows the words. So Velvet has a file for
  * each tone. Qwen3-TTS invented the voice from a description, so nobody was recorded. In every file the part that sets
  * the tone comes from a clip in that mood, and the part that sets who speaks from the SEDUCTIVE clip. So she stays one
- * woman. TSUNDERE is her plain tone.
+ * woman. NONE is for when her emotions are off.
  */
-const TONES: Record<Mood, string> = {
+const TONES: Record<Mood | "NONE", string> = {
+  NONE: "neutral",
   TSUNDERE: "plain",
   PROUD: "proud",
   ANNOYED: "annoyed",
@@ -88,34 +84,6 @@ export async function readSpeaker(tone: string): Promise<Speaker> {
     embedding: floats(EMBEDDING),
     tokens: new Int32Array(buffer, at, tokens),
   };
-}
-
-/** Files from an earlier attempt that are complete stay, so a broken download goes on where it stopped. */
-async function download(dir: string, onPercent: (percent: number) => void): Promise<void> {
-  const total = Object.values(FILES).reduce((a, b) => a + b);
-  let done = 0;
-  for (const [name, size] of Object.entries(FILES)) {
-    const file = path.join(dir, name);
-    if (existsSync(file) && statSync(file).size === size) {
-      done += size;
-      continue;
-    }
-    await mkdir(path.dirname(file), { recursive: true });
-    const res = await fetch(`${SOURCE}/${REVISION}/${name}`);
-    if (!res.ok || !res.body) throw new Error(`Hugging Face answered ${res.status} for ${name}.`);
-    let got = 0;
-    const count = new Transform({
-      transform(chunk: Uint8Array, _encoding, next) {
-        got += chunk.length;
-        onPercent(Math.floor((100 * (done + got)) / total));
-        next(null, chunk);
-      },
-    });
-    await pipeline(Readable.fromWeb(res.body as import("node:stream/web").ReadableStream), count, createWriteStream(`${file}.part`));
-    if (got !== size) throw new Error(`${name} arrived incomplete.`);
-    await rename(`${file}.part`, file);
-    done += size;
-  }
 }
 
 /** The text as the model reads it best. */
@@ -184,7 +152,7 @@ class Chatterbox {
     return voice;
   }
 
-  async say(text: string, mood: Mood = "TSUNDERE"): Promise<Float32Array> {
+  async say(text: string, mood: Mood | "NONE" = "NONE"): Promise<Float32Array> {
     const { speaker, start } = this.#tones.get(TONES[mood])!;
     // About 14 characters are spoken in a second. Without a limit, a slip of the model goes on for minutes.
     const limit = Math.round((text.length / 14) * TOKENS_PER_SECOND * 2.5) + 50;
@@ -281,26 +249,9 @@ function free(cache: Cache): void {
   for (const value of Object.values(cache)) (value as Tensor).dispose();
 }
 
-/** Every line at about the same loudness, since the model varies it from one to the next. */
-export function level(audio: Float32Array): Float32Array {
-  let sum = 0;
-  let peak = 0;
-  let count = 0;
-  for (const v of audio) {
-    peak = Math.max(peak, Math.abs(v));
-    if (Math.abs(v) > 0.01) {
-      sum += v * v;
-      count++;
-    }
-  }
-  if (!count) return audio;
-  const gain = Math.min(0.13 / Math.sqrt(sum / count), 0.95 / peak);
-  return audio.map((v) => v * gain);
-}
-
 /** Loads the model on the graphics card, or on the processor if that is faster or the only way. */
 export const loadChatterbox: LoadSynthesizer = async (dir, onPercent, avoidGpu = false) => {
-  await download(dir, onPercent);
+  await download(dir, Object.entries(FILES).map(([name, size]) => ({ name, size, url: `${SOURCE}/${REVISION}/${name}` })), onPercent);
   const [ort, { Tokenizer }] = await Promise.all([import("onnxruntime-node"), import("@huggingface/tokenizers")]);
   const read = async (file: string) => JSON.parse(await readFile(path.join(dir, file), "utf8")) as object;
   const tokenizer = new Tokenizer(await read("tokenizer.json"), await read("tokenizer_config.json"));
@@ -338,7 +289,7 @@ export const loadChatterbox: LoadSynthesizer = async (dir, onPercent, avoidGpu =
   if (speed < minSpeed) throw new Error(`This computer makes it at only ${speed.toFixed(1)} times the speed of speech.`);
 
   return {
-    note: `${device === "webgpu" ? "graphics card" : "processor"}, ${speed.toFixed(1)}x`,
+    note: `backup model, ${device === "webgpu" ? "graphics card" : "processor"}, ${speed.toFixed(1)}x`,
     async say(text, _voice, mood) {
       return toWav(level(trimSilence(await voice!.say(script(text), mood), /[.!?]["')]*\s*$/.test(text))), RATE);
     },

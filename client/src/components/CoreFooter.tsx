@@ -24,16 +24,18 @@ export function CoreFooter() {
   return (
     <div className="pointer-events-none flex flex-col items-center text-center">
       <div className="mb-3 flex items-center gap-2">
-        <p
-          className="mood-pill pointer-events-auto flex items-center gap-2 px-3 py-1 font-data text-[0.625rem] tracking-[0.18em]"
-          style={{ "--light": light } as CSSProperties}
-          title={mood ? reason : "Personality is off"}
-        >
-          <span className="led" aria-hidden />
-          <span>
-            {mood ? "MOOD" : "PERSONA"} <span className="opacity-50">//</span> <Decrypt text={mood ?? "TACTICAL"} />
-          </span>
-        </p>
+        {mood && (
+          <p
+            className="mood-pill pointer-events-auto flex items-center gap-2 px-3 py-1 font-data text-[0.625rem] tracking-[0.18em]"
+            style={{ "--light": light } as CSSProperties}
+            title={reason}
+          >
+            <span className="led" aria-hidden />
+            <span>
+              MOOD <span className="opacity-50">//</span> <Decrypt text={mood} />
+            </span>
+          </p>
+        )}
         <FormSwitch />
         <CharacterMenu />
       </div>

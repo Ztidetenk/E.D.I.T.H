@@ -10,6 +10,12 @@ interface Waiting {
   reject(error: Error): void;
 }
 
+/** Killing Qwen's process would leave the program behind that it started. It ends both once the line is cut. */
+function end(child: ChildProcess, model: ModelName): void {
+  if (model === "qwen" && child.connected) child.disconnect();
+  else child.kill();
+}
+
 /** Loads the model in a separate process. If that process dies, the next sentence starts a new one. */
 export function engineLoader(model: ModelName, entry = ENGINE): { load: LoadSynthesizer; stop(): void } {
   let engine: ChildProcess | null = null;
@@ -56,7 +62,7 @@ export function engineLoader(model: ModelName, entry = ENGINE): { load: LoadSynt
             resolve(child);
           } else if (reply.type === "loadFailed") {
             reject(new Error(reply.message));
-            child.kill();
+            end(child, model);
           } else {
             const asked = waiting.get(reply.id);
             waiting.delete(reply.id);
@@ -78,7 +84,7 @@ export function engineLoader(model: ModelName, entry = ENGINE): { load: LoadSynt
     load,
     stop() {
       stopped = true;
-      engine?.kill();
+      if (engine) end(engine, model);
     },
   };
 }

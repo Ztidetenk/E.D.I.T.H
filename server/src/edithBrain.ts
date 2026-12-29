@@ -376,7 +376,11 @@ export class EdithBrain {
         }
         timing.note(event);
         this.#mood.note(event);
-        if (event.type === "brain.hud") event.mood = this.#mood.voice;
+        if (event.type === "brain.hud") {
+          event.mood = this.#mood.voice;
+          // Emotions are off, so nobody nearby should hear a sigh.
+          if (!event.mood) delete event.spoken;
+        }
         if (event.type === "brain.session") this.#conversation.set(event.sessionId);
         this.#emit(event);
       }
