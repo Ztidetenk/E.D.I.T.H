@@ -19,6 +19,7 @@ import { EdithBrain } from "./edithBrain.ts";
 import { Hub, type Message } from "./hub.ts";
 import { LinkMonitor } from "./linkMonitor.ts";
 import type { ServerModule } from "./modules.ts";
+import { Bond } from "./bond.ts";
 import { MoodEngine } from "./moodEngine.ts";
 import { pruneFrames } from "./visionFrames.ts";
 
@@ -43,7 +44,8 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
     brain.prepare();
   });
   const conversationFile = config.conversationFile ?? path.join(homedir(), ".edith", "conversation.json");
-  const mood = new MoodEngine(broadcast, path.join(path.dirname(conversationFile), "persona.json"));
+  const home = path.dirname(conversationFile);
+  const mood = new MoodEngine(broadcast, path.join(home, "persona.json"), new Bond(path.join(home, "bond.json")));
   const brain: EdithBrain = new EdithBrain(
     link,
     config.workdir,

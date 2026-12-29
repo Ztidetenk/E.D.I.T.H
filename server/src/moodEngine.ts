@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { GOOD_GIRL, isPersona, type Mood, type MoodMessage, type Persona, TAG_NAMES } from "@edith/shared/mood";
 import type { BrainEvent } from "@edith/shared/protocol";
+import { Bond } from "./bond.ts";
 
 /** How many commands SEDUCTIVE lasts, counting the one that set it off. */
 const SEDUCTIVE_TURNS = 2;
@@ -18,6 +19,10 @@ const PRAISE = new RegExp(
 const THANKS = /(?<!\bno )\b(?:thanks|thank you|thx)\b/;
 /** Said politely at the end of a longer order, thanks are not praise. */
 const THANKS_WORDS = 8;
+
+/** Aimed at her, so "this stupid bug" does not count. */
+const INSULT =
+  /\b(?:shut up|(?:you(?:'re| are|re)|ur) (?:(?:so|such|really|just|a|an) )*(?:useless|stupid|dumb|idiot|annoying|terrible|worthless|trash|garbage)|(?:i )?hate you|stupid (?:ai|bot|assistant))\b/;
 
 const SUBJECT_CHANGED =
   /\b(?:anyway|never ?mind|moving on|change (?:of|the) subject|something else|back to (?:work|business)|let'?s focus|(?:get|be) serious|seriously|knock it off|stop (?:it|that|flirting))\b/;
@@ -46,6 +51,7 @@ const AFTERGLOW =
 export class MoodEngine {
   readonly #emit: (message: MoodMessage) => void;
   readonly #file: string | null;
+  readonly #bond: Bond;
   #persona: Persona = "LIVELY";
   #mood: Mood = "TSUNDERE";
   #reason = "Her usual self";
@@ -63,8 +69,9 @@ export class MoodEngine {
   #failed: string | null = null;
 
   /** With a file, the choice of persona survives a restart. */
-  constructor(emit: (message: MoodMessage) => void = () => {}, file: string | null = null) {
+  constructor(emit: (message: MoodMessage) => void = () => {}, file: string | null = null, bond = new Bond()) {
     this.#emit = emit;
+    this.#bond = bond;
     this.#file = file;
     if (!file) return;
     try {
@@ -119,22 +126,30 @@ export class MoodEngine {
     this.#failed = null;
     this.#held = false;
     this.#embarrassed = false;
+    const praised = PRAISE.test(said);
+    const thanked = THANKS.test(said) && said.split(" ").length <= THANKS_WORDS;
+    const insulted = INSULT.test(said);
 
     if (GOOD_GIRL.test(text)) {
       this.#seductiveLeft = SEDUCTIVE_TURNS - 1;
       this.#afterglow = true;
       this.#held = true;
       this.#set("SEDUCTIVE", "You called her a good girl");
-    } else if (this.#seductiveLeft > 0 && !SUBJECT_CHANGED.test(said)) {
+    } else if (this.#seductiveLeft > 0 && !insulted && !SUBJECT_CHANGED.test(said)) {
       this.#seductiveLeft--;
       this.#set("SEDUCTIVE", "Still enjoying what you said");
+    } else if (insulted) {
+      this.#seductiveLeft = 0;
+      this.#afterglow = false;
+      this.#held = true;
+      this.#set("ANNOYED", "You were rude to her");
     } else if (this.#afterglow) {
       this.#seductiveLeft = 0;
       this.#afterglow = false;
       this.#embarrassed = true;
       this.#held = true;
       this.#set("FLUSTERED", "Embarrassed that she let her guard down");
-    } else if (PRAISE.test(said) || (THANKS.test(said) && said.split(" ").length <= THANKS_WORDS)) {
+    } else if (praised || thanked) {
       this.#held = true;
       this.#set("FLUSTERED", "You were nice to her");
     } else if (grudge || repeated) {
@@ -149,8 +164,9 @@ export class MoodEngine {
         : this.#held || this.#mood === "SEDUCTIVE"
           ? ""
           : " Switch to PROUD, ANNOYED or FLUSTERED if what happens calls for it, and tag that one.";
+    const feelings = this.#bond.hear(GOOD_GIRL.test(text) || praised ? "praise" : insulted ? "insult" : thanked ? "thanks" : "command");
     const manner = this.#embarrassed ? AFTERGLOW : MANNER[this.#mood];
-    return `[Mood for this reply: ${TAG_NAMES[this.#mood]}, because: ${this.#reason}. ${manner}${more}]`;
+    return `[Mood for this reply: ${TAG_NAMES[this.#mood]}, because: ${this.#reason}. ${manner}${more} ${feelings}]`;
   }
 
   /** Claude tagged its own mood. */

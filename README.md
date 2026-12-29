@@ -90,6 +90,7 @@ E.D.I.T.H. has five moods: `TSUNDERE` (her usual self), `PROUD`, `ANNOYED`, `FLU
 
 - Praise and thanks fluster her. A failing command annoys her and a passing build or test makes her proud. Stopping her or sending the same thing twice annoys her too. Claude can also pick one of these four itself with a `<mood>` tag.
 - "Good girl", typed or spoken, makes her seductive for two commands, then flustered for one. "Anyway", "back to work" or a failed command ends it early. Claude cannot start it by itself.
+- She remembers how you treat her, in `.edith/bond.json` in your home folder. Praise brings her closer, insults annoy her and set her back, and days apart let it fade a little. She also notices when you have been away for hours or are still up late at night. The idea comes from the mood system of [WaifuAI](https://github.com/altesco/WaifuAI). Delete the file to start over.
 - **PERSONA** in the top bar switches between `LIVELY` and `TACTICAL`. Tactical is serious at once: no moods, the plain voice and colours, and what she is saying stops. Spoken lines from before stay off the screen, and so do Intel Log entries about "good girl". The server remembers the choice in `.edith/persona.json` in your home folder.
 
 Claude knows her usual self only as `SHARP`, because it kept saying "tsundere" aloud. If the name still turns up in a reply, the HUD shows and says "prickly" instead.
