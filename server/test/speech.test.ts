@@ -6,12 +6,16 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { download } from "../src/speech/download.ts";
+import { CLIPS, qwenText, readClip } from "../src/speech/qwen.ts";
 import { MOODS } from "@edith/shared/mood";
 import { NATURAL_VOICES, type SpeechStatus, tidySounds, withoutSounds } from "@edith/shared/speech";
-import { level, readSpeaker, sample, script } from "../src/speech/chatterbox.ts";
+import { readSpeaker, sample, script } from "../src/speech/chatterbox.ts";
 import { engineLoader } from "../src/speech/engineProcess.ts";
 import { RECIPES } from "../src/speech/kokoro.ts";
-import { type LoadSynthesizer, toWav, trimSilence } from "../src/speech/synthesizer.ts";
+import { type LoadSynthesizer, level, toWav, trimSilence } from "../src/speech/synthesizer.ts";
 import { SpeechService } from "../src/speech/speechService.ts";
 
 let dir: string;
@@ -194,7 +198,7 @@ it("picks likely tokens and avoids repeating itself", () => {
 
 it("has a whole recording for each tone of Velvet", async () => {
   expect(MOODS).toHaveLength(5);
-  for (const tone of ["plain", "proud", "annoyed", "flustered", "seductive"]) {
+  for (const tone of ["neutral", "plain", "proud", "annoyed", "flustered", "seductive"]) {
     const speaker = await readSpeaker(tone);
     expect(speaker.tokens.length).toBeGreaterThan(100);
     expect(Math.max(...speaker.tokens)).toBeLessThan(6561);
@@ -208,4 +212,35 @@ it("writes a WAV file at an even loudness", () => {
   expect(Math.max(...loud)).toBeCloseTo(0.18, 1);
   const wav = Buffer.from(toWav(loud, 24_000));
   expect([wav.toString("latin1", 0, 4), wav.readUInt32LE(24), wav.length]).toEqual(["RIFF", 24_000, 44 + 4800]);
+});
+
+it("only keeps downloads that are what they should be, and goes on after a broken one", async () => {
+  const asked: string[] = [];
+  const server = createServer((req, res) => {
+    asked.push(req.url!);
+    res.end("hello");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const file = (name: string, sha256?: string) => ({ name, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/${name}`, size: 5, sha256 });
+  try {
+    const percents: number[] = [];
+    await expect(download(dir, [file("good"), file("bad", "0".repeat(64))], () => {})).rejects.toThrow("not the file");
+    expect([existsSync(path.join(dir, "good")), existsSync(path.join(dir, "bad"))]).toEqual([true, false]);
+    await download(dir, [file("good"), file("bad", "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")], (p) => percents.push(p));
+    expect(asked).toEqual(["/good", "/bad", "/bad"]);
+    expect(percents.at(-1)).toBe(100);
+  } finally {
+    server.close();
+  }
+});
+
+it("has a clip of Velvet for each mood and one without, and writes sounds out for Qwen", async () => {
+  expect(Object.keys(CLIPS).sort()).toEqual([...MOODS, "NONE"].sort());
+  for (const { file, words } of Object.values(CLIPS)) {
+    const wav = await readClip(file);
+    expect([wav.toString("latin1", 0, 4), wav.readUInt32LE(24)]).toEqual(["RIFF", 24_000]);
+    // Clip and words must belong together: nobody speaks faster than this.
+    expect(words.length / ((wav.length - 44) / 48_000)).toBeLessThan(20);
+  }
+  expect(qwenText("[sigh] Fine, sir. [smile] Done.")).toBe("Haah... Fine, sir. Done.");
 });

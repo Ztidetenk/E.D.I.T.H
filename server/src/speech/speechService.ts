@@ -8,6 +8,8 @@ import type { LoadSynthesizer, Synthesizer } from "./synthesizer.ts";
 /** Downloads the voice model once, keeps it loaded, and speaks one sentence at a time. */
 export class SpeechService {
   status: SpeechStatus = { state: "absent", error: null };
+  /** Everything has arrived, so if it still does not work, another download will not help. */
+  complete = false;
   readonly #dir: string;
   readonly #load: LoadSynthesizer;
   readonly #onStatus: (status: SpeechStatus) => void;
@@ -62,6 +64,7 @@ export class SpeechService {
         await mkdir(this.#dir, { recursive: true });
       }
       this.#voice = await this.#load(this.#dir, (percent) => {
+        this.complete = percent === 100;
         if (this.status.state === "downloading" && percent !== this.status.percent) this.#set({ state: "downloading", percent });
       });
       await writeFile(this.#marker, "");
