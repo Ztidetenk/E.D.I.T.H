@@ -179,8 +179,8 @@ export function connect(): () => void {
 
 /**
  * Sends the given text, or whatever is in the command bar. False if it could not be sent.
- * A camera or screen frame goes along when it is passed in, when the operator turned on
- * "Attach vision frame", or when the command itself asks to look.
+ * A camera or screen frame goes along when it is passed in, when "Attach vision frame" is on
+ * (it turns itself on for a shared screen), or when the command itself asks to look.
  */
 export function submitCommand(text?: string, frame?: VisionFrame): boolean {
   const hud = getHud();
@@ -190,15 +190,13 @@ export function submitCommand(text?: string, frame?: VisionFrame): boolean {
   const message: BrainPrompt = { type: "brain.prompt", requestId: id, text: prompt };
   if (hud.pick) message.tier = hud.pick;
   else if (hud.classify) message.classify = true;
-  if (hud.continueSession) {
-    if (hud.sessionId) message.sessionId = hud.sessionId;
-    else message.continueLatest = true;
-  }
+  // The server knows which conversation that is, so all windows and protocols share it.
+  if (hud.continueSession) message.continueLatest = true;
   const look = asksToLook(prompt, getFeed().kind);
   const picture = frame ?? (isLive() && (hud.attachFrame || look) ? captureFrame() : null);
   if (picture) message.frame = picture;
   if (!sendMessage(message)) return false;
-  setHud({ command: "", attachFrame: false });
+  setHud({ command: "", attachFrame: hud.attachFrame && getFeed().kind === "screen", continueSession: true });
   if (picture) pushFeed("system", "Vision frame sent to Claude Code");
   else if (look) pushFeed("system", "No picture was attached", "Open AR Vision or Screen Intel first.");
   track(id, prompt);
