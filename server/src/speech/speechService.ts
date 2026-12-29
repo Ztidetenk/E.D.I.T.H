@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { Mood } from "@edith/shared/mood";
 import type { NaturalVoiceId, SpeechStatus } from "@edith/shared/speech";
 import type { LoadSynthesizer, Synthesizer } from "./kokoro.ts";
 
@@ -36,11 +37,11 @@ export class SpeechService {
   }
 
   /** Waits while the model loads. A sentence that was cancelled before its turn is skipped. */
-  say(text: string, voice: NaturalVoiceId, cancelled?: AbortSignal): Promise<Uint8Array> {
+  say(text: string, voice: NaturalVoiceId, cancelled?: AbortSignal, mood?: Mood): Promise<Uint8Array> {
     const result = Promise.all([this.#queue, this.status.state === "loading" && this.#opening]).then(() => {
       cancelled?.throwIfAborted();
       if (!this.#voice) throw new Error("The natural voice is not ready.");
-      return this.#voice.say(text, voice);
+      return this.#voice.say(text, voice, mood);
     });
     this.#queue = result.catch(() => {});
     return result;

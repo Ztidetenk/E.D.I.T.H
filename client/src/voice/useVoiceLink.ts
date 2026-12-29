@@ -4,7 +4,8 @@ import { gateVoiceLink } from "../gate";
 import { onServerMessage, submitCommand } from "../lib/link";
 import { spokenLine } from "../lib/speech";
 import { runSpokenProtocol } from "../protocols";
-import { reticle, setCommand, setHud } from "../lib/store";
+import { getHud, reticle, setCommand, setHud, useHud } from "../lib/store";
+import type { Mood, Persona } from "@edith/shared/mood";
 import { isScan, scan } from "../vision";
 import { withoutName } from "./phrases";
 import { ReplyVoice } from "./replyVoice";
@@ -82,11 +83,25 @@ export function useVoiceLink() {
   useEffect(() => {
     if (!spoken) return stopSpeaking();
     const reply = new ReplyVoice();
+    let written: Persona = "LIVELY";
     return onServerMessage((m) => {
-      const line = m.type === "protocol.finished" && typeof m.hud === "string" ? spokenLine({ hud: m.hud }) : reply.next(m);
-      if (line && isSpeaker()) void speak(line);
+      if (m.type === "protocol.finished" && typeof m.hud === "string") {
+        if (isSpeaker()) void speak(spokenLine({ hud: m.hud }));
+        return;
+      }
+      if (m.type === "brain.start") written = m.persona as Persona;
+      const line = reply.next(m);
+      const { persona, mood } = getHud();
+      // A line she wrote before her personality was turned off is not for whoever is listening now.
+      if (!line || !isSpeaker() || (persona === "TACTICAL" && written === "LIVELY")) return;
+      void speak(line, persona === "TACTICAL" ? undefined : ((m.mood as Mood | undefined) ?? (written === "LIVELY" ? mood : undefined)));
     });
   }, [spoken]);
+
+  const persona = useHud((s) => s.persona);
+  useEffect(() => {
+    if (persona === "TACTICAL") stopSpeaking();
+  }, [persona]);
 
   return { voice, autoSend, setAutoSend, spoken, setSpoken };
 }

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { AllowedAction, AskLevel } from "@edith/shared/gate";
+import type { Mood, Persona } from "@edith/shared/mood";
 import type { LinkStatus } from "@edith/shared/protocol";
 import type { BrainRoute } from "@edith/shared/protocol";
 import { isTier, type Tier } from "@edith/shared/routing";
@@ -15,6 +16,10 @@ export interface Exchange {
   text: string;
   /** The spoken line, once the server has separated it from the reply. */
   hud: string | null;
+  /** The mood of that line. */
+  mood?: Mood;
+  /** Whether the reply was written with her personality on. Not set for protocols. */
+  persona?: Persona;
   status: "running" | "done" | "error" | "cancelled";
   error?: string;
   /** Tool calls that did not run, because the operator said no or nobody answered. */
@@ -58,6 +63,10 @@ export interface HudState {
   listening: boolean;
   /** True while E.D.I.T.H. talks. Set by the voice module. */
   speaking: boolean;
+  mood: Mood;
+  /** Why she is in that mood. */
+  moodReason: string;
+  persona: Persona;
   /** Set to an action's name to lock the core crimson. */
   gate: string | null;
   /** What the operator allowed from now on. Empty until the server sends the list. */
@@ -127,6 +136,9 @@ let state: HudState = {
   feed: [],
   listening: false,
   speaking: false,
+  mood: "TSUNDERE",
+  moodReason: "",
+  persona: "LIVELY",
   gate: null,
   allowed: [],
   ask: null,

@@ -52,12 +52,12 @@ export function engineLoader(entry = ENGINE): { load: LoadSynthesizer; stop(): v
 
     await open();
     return {
-      async say(text, voice) {
+      async say(text, voice, mood) {
         const child = engine ?? (await open());
         return new Promise((resolve, reject) => {
           const id = nextId++;
           waiting.set(id, { resolve, reject });
-          post(child, { type: "say", id, text, voice });
+          post(child, { type: "say", id, text, voice, mood });
         });
       },
     };

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { json } from "express";
+import { isMood } from "@edith/shared/mood";
 import { NATURAL_VOICES, type NaturalVoiceId, type SpeechStatus, type SpeechStatusMessage } from "@edith/shared/speech";
 import type { ServerModule } from "../modules.ts";
 import { engineLoader } from "./engineProcess.ts";
@@ -23,7 +24,7 @@ export const speech: ServerModule = ({ app, hub, access }) => {
   });
 
   app.post("/api/speech", access.requireHud, json(), async (req, res) => {
-    const { text, voice } = (req.body ?? {}) as { text?: unknown; voice?: unknown };
+    const { text, voice, mood } = (req.body ?? {}) as { text?: unknown; voice?: unknown; mood?: unknown };
     if (typeof text !== "string" || !text.trim() || text.length > MAX_TEXT || !NATURAL_VOICES.some((v) => v.id === voice)) {
       res.status(400).json({ error: "Send a short text and a known voice." });
       return;
@@ -33,7 +34,7 @@ export const speech: ServerModule = ({ app, hub, access }) => {
     res.on("close", () => cancelled.abort());
     const asked = Date.now();
     try {
-      const wav = await service.say(text, voice as NaturalVoiceId, cancelled.signal);
+      const wav = await service.say(text, voice as NaturalVoiceId, cancelled.signal, isMood(mood) ? mood : undefined);
       const ms = Date.now() - asked;
       console.log(`[timing] voice: ${(ms / 1000).toFixed(1)}s for ${text.length} characters`);
       res.set("Server-Timing", `voice;dur=${ms}`).type("audio/wav").send(Buffer.from(wav));

@@ -84,6 +84,16 @@ The Intel Wire shows a Voice entry for each spoken line, with the time to the fi
 
 Hold Ctrl+Space, the voice button or the microphone in the command bar while you speak, and let go when you are done. There is no wake word: the microphone is off at all other times. The command lands in the command bar for you to check, unless you turn on "Auto-send". "Stand down all drones" always works at once. Holding the key also stops E.D.I.T.H. when she is speaking, and she stays quiet until you let go. The key works while the HUD window has the focus. To use another key, click "Talk key" in the voice panel and press it. If a key does nothing there, Windows or another program takes it first.
 
+## Moods
+
+E.D.I.T.H. has five moods: `TSUNDERE` (her usual self), `PROUD`, `ANNOYED`, `FLUSTERED` and `SEDUCTIVE`. The mood sets her words, her voice, and the colour and pace of the core. The pill under the core names it, and pointing at the pill says why.
+
+- Praise and thanks fluster her. A failing command annoys her and a passing build or test makes her proud. Stopping her or sending the same thing twice annoys her too. Claude can also pick one of these four itself with a `<mood>` tag.
+- "Good girl", typed or spoken, makes her seductive for two commands, then flustered for one. "Anyway", "back to work" or a failed command ends it early. Claude cannot start it by itself.
+- **PERSONA** in the top bar switches between `LIVELY` and `TACTICAL`. Tactical is serious at once: no moods, the plain voice and colours, and what she is saying stops. Spoken lines from before stay off the screen, and so do Intel Log entries about "good girl". The server remembers the choice in `.edith/persona.json` in your home folder.
+
+The rules are in `server/src/moodEngine.ts`. The mood is sent as a note in front of your command, because the processes that are kept ready have started before it is known. Colours and pace are in `client/src/lib/mood.ts`. The browser's voices use the rate and pitch in `client/src/voice/speech.ts`. The natural voices use `DELIVERY` in `server/src/speech/kokoro.ts`: the model has no pitch setting, so the audio plays slightly faster or slower instead, in smaller steps.
+
 ## Smooth motion
 
 The core draws at full sharpness and drops a step when your machine misses 60 fps for two seconds. The motion stays the same. The gauge button in the top bar shows the measured frame rate, the sharpness and the graphics chip that Chrome uses.
@@ -171,6 +181,7 @@ The socket messages carry the same information as the spec's contract under diff
 | `system:status`, `system:auth_error` | `hello` and `status` |
 | `edith:state` | The HUD works it out from the `brain.*` events |
 | `edith:text_delta`, `edith:tool_use` | `brain.delta`, `brain.tool` |
+| `edith:mood` | The same, with `persona` added. `persona.set` changes that |
 | `edith:route` | `brain.route` |
 | `edith:complete` | `brain.result` or `brain.error` |
 | `protocol:trigger` | `protocol.trigger` with `id` |
@@ -193,5 +204,6 @@ The socket messages carry the same information as the spec's contract under diff
 
 ```
 npm run typecheck
+npm run build
 npm test
 ```

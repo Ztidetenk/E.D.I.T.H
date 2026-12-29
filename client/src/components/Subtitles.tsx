@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import BlurText from "@/components/reactbits/BlurText";
 import ShinyText from "@/components/reactbits/ShinyText";
 import { spokenLine } from "../lib/speech";
+import { isLineHidden } from "../lib/mood";
 import { useHud, type Exchange } from "../lib/store";
 
 /** The line to show, or "" while there is not a whole one yet. */
@@ -18,7 +19,8 @@ export function Subtitles() {
   const tool = useHud((s) => (s.activeTools > 0 ? s.feed.findLast((f) => f.kind === "tool") : undefined));
   const speaking = useHud((s) => s.speaking);
   const still = useHud((s) => s.lowMotion);
-  const line = last ? lineOf(last) : "";
+  const hidden = useHud((s) => last !== undefined && last.status !== "error" && isLineHidden(last, s.persona));
+  const line = !last || (hidden && last.status === "running") ? "" : hidden && last.hud ? "The reply is in the Intel log." : lineOf(last);
   const [faded, setFaded] = useState(false);
   const failed = last?.status === "error";
   useEffect(() => {

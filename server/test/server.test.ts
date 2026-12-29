@@ -154,7 +154,7 @@ test("sends a vision frame with the prompt", async () => {
   await hud.until(is("brain.result"));
 
   const { args, prompt } = spawned();
-  const file = /^Inspect the image at "(.+)" using your Read tool, then answer:\nlook at this$/.exec(prompt)![1]!;
+  const file = /\]\n\nInspect the image at "(.+)" using your Read tool, then answer:\nlook at this$/.exec(prompt)![1]!;
   expect(readFileSync(file, "utf8")).toBe("hello");
   expect(args[args.indexOf("--add-dir") + 1]).toBe(path.dirname(file));
   pruneFrames(undefined, Date.now() + 6 * 60_000);
@@ -262,4 +262,32 @@ test("refuses the prompt when a module cannot extend the launch", async () => {
   }));
   hud.send({ type: "brain.prompt", requestId: "r1", text: "scan this" });
   expect(await hud.until(is("brain.error"))).toMatchObject({ code: "not_ready", message: "too old: 2.1.358" });
+});
+
+test("sends the mood before Claude starts, tells Claude, and settles it afterwards", async () => {
+  const hud = await start();
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "good girl" });
+  const result = await hud.until(is("brain.result"));
+  expect(result).toMatchObject({ mood: "SEDUCTIVE" });
+  expect(spawned().prompt).toMatch(/^\[Mood for this reply: SEDUCTIVE[^]*\]\n\ngood girl$/);
+  const types = hud.received.map((m) => (m.type === "edith:mood" ? m.mood : m.type));
+  expect(types.indexOf("SEDUCTIVE")).toBeLessThan(types.indexOf("brain.start"));
+  expect(types.indexOf("SEDUCTIVE")).toBeGreaterThan(-1);
+});
+
+test("turns the personality off for every HUD", async () => {
+  const hud = await start();
+  const other = await connect();
+  hud.send({ type: "persona.set", persona: "TACTICAL" });
+  await other.until((m): m is Of<"edith:mood"> => m.type === "edith:mood" && m.persona === "TACTICAL");
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "good girl" });
+  expect((await hud.until(is("brain.result"))).mood).toBeUndefined();
+  expect(spawned().prompt).toContain("Persona for this reply: TACTICAL");
+});
+
+test("leaves Claude Code's own slash commands alone", async () => {
+  const hud = await start();
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "/compact" });
+  await hud.until(is("brain.result"));
+  expect(spawned().prompt).toBe("/compact");
 });

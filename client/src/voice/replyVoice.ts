@@ -1,3 +1,4 @@
+import { stripMood } from "@edith/shared/mood";
 import { hudLine, spokenLine, unspokenLine } from "../lib/speech";
 
 /** An opening paragraph that is finished. Headings, tables, code and tags are not for speaking. */
@@ -29,7 +30,7 @@ export class ReplyVoice {
         return spokenLine({ hud: this.#hud });
       case "brain.delta": {
         if (this.#opened || typeof m.text !== "string") return null;
-        this.#text += m.text;
+        this.#text = stripMood(this.#text + m.text);
         const opening = OPENING.exec(this.#text)?.[1];
         // After a <hud> line, the rest is detail for the Intel Log.
         if (!opening || /<\/?hud>/i.test(this.#text)) return null;

@@ -1,3 +1,4 @@
+import { stripMood, type Persona, type PersonaSet } from "@edith/shared/mood";
 import type { BrainCancel, BrainPrompt, CoreServerMessage, VisionFrame } from "@edith/shared/protocol";
 import { TIERS } from "@edith/shared/routing";
 import type { TelemetryMessage } from "@edith/shared/telemetry";
@@ -26,6 +27,16 @@ let socket: WebSocket | null = null;
 const handlers = new Set<Handler>();
 const openTools = new Set<string>();
 
+/** The operator's choice of persona, until the server confirms it. */
+let wanted: Persona | null = null;
+
+/** Changes the HUD at once. The server follows, for replies from then on. */
+export function setPersona(persona: Persona) {
+  wanted = persona;
+  setHud({ persona, mood: "TSUNDERE", moodReason: "" });
+  sendMessage({ type: "persona.set", persona } satisfies PersonaSet);
+}
+
 /** Lets other panels (drones, gate) share this socket. Returns an unsubscribe. */
 export function onServerMessage(h: Handler) {
   handlers.add(h);
@@ -45,13 +56,13 @@ function endRun() {
 }
 
 /** Marks a run as in progress, adding it if another window started it. */
-function track(id: string, prompt: string) {
+function track(id: string, prompt: string, persona = getHud().persona) {
   const { exchanges } = getHud();
   if (exchanges.some((e) => e.id === id)) {
-    patchExchange(id, () => ({ status: "running", error: undefined }));
+    patchExchange(id, () => ({ status: "running", error: undefined, persona }));
     return;
   }
-  const added: Exchange = { id, prompt, text: "", hud: null, status: "running", startedAt: Date.now() };
+  const added: Exchange = { id, prompt, text: "", hud: null, persona, status: "running", startedAt: Date.now() };
   setHud({ exchanges: [...exchanges, added] });
 }
 
@@ -63,6 +74,12 @@ export function apply(msg: ServerMessage) {
       if (msg.status.state === "ready") pushFeed("system", "Claude Code", `Signed in, version ${msg.status.cliVersion ?? "unknown"}`);
       if (msg.activeRequestId) track(msg.activeRequestId, "Command already in progress");
       break;
+    case "edith:mood":
+      // Chosen while the server was away, so it does not know yet.
+      if (wanted && wanted !== msg.persona && sendMessage({ type: "persona.set", persona: wanted } satisfies PersonaSet)) break;
+      wanted = null;
+      setHud({ mood: msg.mood, moodReason: msg.reason, persona: msg.persona });
+      break;
     case "status":
       setHud({ status: msg.status });
       break;
@@ -70,7 +87,7 @@ export function apply(msg: ServerMessage) {
       recordTelemetry(msg);
       break;
     case "brain.start":
-      track(msg.requestId, msg.prompt);
+      track(msg.requestId, msg.prompt, msg.persona);
       break;
     case "brain.route":
       setHud({ route: msg });
@@ -85,7 +102,7 @@ export function apply(msg: ServerMessage) {
       break;
     case "brain.hud":
       // Shown and spoken by itself from here on.
-      patchExchange(msg.requestId, (e) => ({ hud: msg.hud, text: e.text.replace(/<hud>[\s\S]*?<\/hud>\s*/gi, "") }));
+      patchExchange(msg.requestId, (e) => ({ hud: msg.hud, mood: msg.mood, text: stripMood(e.text).replace(/<hud>[\s\S]*?<\/hud>\s*/gi, "") }));
       break;
     case "brain.timing":
       pushFeed("system", "Timing", msg.line);
@@ -105,7 +122,7 @@ export function apply(msg: ServerMessage) {
       pushFeed("system", `Retrying, ${msg.attempt} of ${msg.maxRetries}`, msg.reason);
       break;
     case "brain.result":
-      patchExchange(msg.requestId, (e) => ({ status: "done", denied: msg.denied, hud: msg.hud, text: msg.text || (msg.hud ? "" : e.text) }));
+      patchExchange(msg.requestId, (e) => ({ status: "done", denied: msg.denied, hud: msg.hud, mood: msg.mood, text: msg.text || (msg.hud ? "" : e.text) }));
       for (const { name, target } of msg.denied) pushFeed("error", `${name} not allowed`, target);
       setHud({ sessionId: msg.sessionId });
       endRun();

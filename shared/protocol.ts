@@ -4,6 +4,7 @@
  * "drone", "telemetry") keep their types in their own files here.
  */
 
+import type { Mood, MoodMessage, Persona } from "./mood.ts";
 import type { Tier } from "./routing.ts";
 
 export type LinkState =
@@ -94,6 +95,8 @@ export interface BrainStart {
   type: "brain.start";
   requestId: string;
   prompt: string;
+  /** How this reply is written. Turning the personality off does not change a reply that has begun. */
+  persona: Persona;
 }
 /** Which model answers, and why. Comes right after brain.start. */
 export interface BrainRoute {
@@ -110,7 +113,7 @@ export interface BrainSession {
   sessionId: string;
   model: string | null;
 }
-/** Raw text as it streams. It can contain a <hud>...</hud> block, possibly split between deltas. */
+/** Raw text as it streams. It can contain <mood> tags and <hud>...</hud> blocks, possibly split between deltas. */
 export interface BrainDelta {
   type: "brain.delta";
   requestId: string;
@@ -144,7 +147,9 @@ export interface BrainResult {
   sessionId: string;
   /** Lines to speak and show as subtitles, taken from <hud> blocks. */
   hud: string | null;
-  /** The answer in Markdown, without the <hud> blocks. */
+  /** How to say it. Not set while the personality is off. */
+  mood?: Mood;
+  /** The answer in Markdown, without the <mood> and <hud> blocks. */
   text: string;
   /** Tool calls that were refused because nobody could approve them. */
   denied: { name: string; target: string }[];
@@ -174,6 +179,8 @@ export interface BrainHud {
   type: "brain.hud";
   requestId: string;
   hud: string;
+  /** How to say it. Not set while the personality is off. */
+  mood?: Mood;
 }
 /** Where the time of a finished run went, as one line to read or send to someone. */
 export interface BrainTiming {
@@ -193,4 +200,4 @@ export type BrainEvent =
   | BrainRetry
   | BrainResult
   | BrainError;
-export type CoreServerMessage = Hello | StatusChanged | BrainEvent | FilesChanged | ProtocolError;
+export type CoreServerMessage = Hello | StatusChanged | BrainEvent | MoodMessage | FilesChanged | ProtocolError;

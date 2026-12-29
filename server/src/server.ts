@@ -10,6 +10,7 @@ import {
   MAX_FRAME_LENGTH,
   type VisionFrame,
 } from "@edith/shared/protocol";
+import { isPersona } from "@edith/shared/mood";
 import { isTier } from "@edith/shared/routing";
 import { createAccess } from "./access.ts";
 import type { Config } from "./config.ts";
@@ -18,6 +19,7 @@ import { EdithBrain } from "./edithBrain.ts";
 import { Hub, type Message } from "./hub.ts";
 import { LinkMonitor } from "./linkMonitor.ts";
 import type { ServerModule } from "./modules.ts";
+import { MoodEngine } from "./moodEngine.ts";
 import { pruneFrames } from "./visionFrames.ts";
 
 export interface RunningServer {
@@ -40,13 +42,16 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
     broadcast({ type: "status", status });
     brain.prepare();
   });
+  const conversationFile = config.conversationFile ?? path.join(homedir(), ".edith", "conversation.json");
+  const mood = new MoodEngine(broadcast, path.join(path.dirname(conversationFile), "persona.json"));
   const brain: EdithBrain = new EdithBrain(
     link,
     config.workdir,
     config.operatorName,
     broadcast,
     undefined,
-    new Conversation(config.conversationFile ?? path.join(homedir(), ".edith", "conversation.json"), config.workdir),
+    new Conversation(conversationFile, config.workdir),
+    mood,
   );
 
   app.get("/api/status", (_req, res) => void res.json(link.status));
@@ -58,6 +63,12 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
       activeRequestId: brain.activeRequestId,
     };
     client.send(hello);
+    client.send(mood.message);
+  });
+  hub.handle("persona", (message) => {
+    if (message.type !== "persona.set") throw new Error(`Unknown message type "${message.type}".`);
+    if (!isPersona(message.persona)) throw new Error("persona must be LIVELY or TACTICAL.");
+    mood.setPersona(message.persona);
   });
   hub.handle("status", async () => void (await link.refresh()));
   hub.handle("brain", async (message, client) => {

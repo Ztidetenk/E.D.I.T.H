@@ -23,7 +23,21 @@ export interface SpeechStatusMessage {
   type: "speech.status";
   status: SpeechStatus;
 }
-/** HUD -> server. Audio itself comes from POST /api/speech, which takes { text, voice } and returns a WAV file. */
+/** HUD -> server. Audio itself comes from POST /api/speech, which takes { text, voice, mood? } and returns a WAV file. */
 export interface SpeechDownload {
   type: "speech.download";
+}
+
+/**
+ * Voices spell out sounds that are no words: "Mmm" as "em em em", "W-wait" as "double-u wait".
+ * This writes them the way they should sound. The subtitles keep the original.
+ */
+export function speakable(text: string): string {
+  return text
+    .replace(/\u2026/g, "...")
+    .replace(/\b(?:m{2,}|hm+|hmph)\b/gi, (sound) => (/^[A-Z]/.test(sound) ? "Hmm" : "hmm"))
+    .replace(/\b(?:tch|tsk|pff+t?)\b/gi, (sound) => (/^[A-Z]/.test(sound) ? "Ugh" : "ugh"))
+    // "I-it's": a vowel said twice only sounds like another word.
+    .replace(/\b([aeiou])-(?=\1[a-z])/gi, "")
+    .replace(/\b([b-df-hj-np-tv-z]|th|sh|ch|wh)-(?=\1)/gi, "$1uh, ");
 }
