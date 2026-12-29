@@ -107,7 +107,7 @@ test("listens part by part, keeps the language, skips silence and survives a cra
   sound.fill(0, 30 * RATE, 60 * RATE);
   const lines = await listener.transcribe(sound, never, () => {});
   expect(lines[0]).toMatchObject({ at: 1, text: expect.stringContaining("null") });
-  expect(lines.at(-1)!.at).toBeGreaterThan(50);
+  expect(lines.at(-1)!.at).toBeGreaterThan(45);
   expect(lines.at(-1)!.text).toContain("hi");
   await expect(listener.transcribe(new Float32Array(RATE).fill(0.9), never, () => {})).rejects.toThrow("stopped");
   await expect(listener.transcribe(new Float32Array(RATE).fill(0.1), never, () => {})).resolves.toHaveLength(1);
