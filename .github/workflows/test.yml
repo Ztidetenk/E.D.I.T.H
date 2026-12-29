@@ -43,3 +43,18 @@ jobs:
         with:
           name: launcher-shots
           path: shots
+  # Temporary: proves that the voice program loads and speaks on Windows. Removed before merging.
+  voice-on-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      EDITH_VOICE_MIN_SPEED: "0"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node_modules/.bin/tsx server/test/voice-check.mts
+        shell: bash

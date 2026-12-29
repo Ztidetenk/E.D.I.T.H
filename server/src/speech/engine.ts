@@ -4,9 +4,10 @@ import type { Mood } from "@edith/shared/mood";
 import type { NaturalVoiceId } from "@edith/shared/speech";
 import { loadChatterbox } from "./chatterbox.ts";
 import { loadKokoro } from "./kokoro.ts";
+import { loadQwen } from "./qwen.ts";
 import type { Synthesizer } from "./synthesizer.ts";
 
-const MODELS = { kokoro: loadKokoro, chatterbox: loadChatterbox };
+const MODELS = { kokoro: loadKokoro, qwen: loadQwen, chatterbox: loadChatterbox };
 export type ModelName = keyof typeof MODELS;
 
 export type EngineRequest = { type: "load"; model: ModelName; dir: string; avoidGpu: boolean } | { type: "say"; id: number; text: string; voice: NaturalVoiceId; mood?: Mood };

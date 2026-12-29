@@ -12,15 +12,23 @@ const MAX_TEXT = 600;
 
 /** Text for the voice stays on this machine. The only outside request is the one-time model download. */
 export const speech: ServerModule = ({ app, hub, access }) => {
-  const message = (): SpeechStatusMessage => ({ type: "speech.status", status: service.status, acting: acting.status });
+  const message = (): SpeechStatusMessage => ({ type: "speech.status", status: service.status, acting: (backup.status.state === "absent" ? acting : backup).status });
   const tell = () => void hub.broadcast(message());
-  // Each model has a process of its own, because they need different versions of the same native library.
-  const engines = { kokoro: engineLoader("kokoro"), chatterbox: engineLoader("chatterbox") };
+  // Each model has a process of its own, because two of them need different versions of the same native library.
+  const engines = { kokoro: engineLoader("kokoro"), qwen: engineLoader("qwen"), chatterbox: engineLoader("chatterbox") };
   const service: SpeechService = new SpeechService(path.join(HOME, "voice"), engines.kokoro.load, tell);
-  const acting: SpeechService = new SpeechService(path.join(HOME, "voice-acting"), engines.chatterbox.load, tell, true);
+  /** Velvet's real voice. */
+  const acting: SpeechService = new SpeechService(path.join(HOME, "voice-qwen"), engines.qwen.load, tell, true);
+  /** Only downloaded if the real one does not run here. */
+  const backup: SpeechService = new SpeechService(path.join(HOME, "voice-acting"), engines.chatterbox.load, tell, true);
 
   const startActing = async () => {
-    if (service.status.state === "ready") await (acting.installed ? acting.start() : acting.download());
+    if (service.status.state !== "ready") return;
+    for (const model of [acting, backup]) {
+      await (model.installed ? model.start() : model.download());
+      // Only a model that does not run here needs a backup. A broken download goes on another time.
+      if (model.status.state === "ready" || !(model.installed || model.complete)) return;
+    }
   };
   // The operator asked for the natural voices before, so Velvet gets her new model without another click. She speaks as
   // she did until it is there.
@@ -28,9 +36,10 @@ export const speech: ServerModule = ({ app, hub, access }) => {
 
   /** Velvet acts if her model runs well here. Otherwise, or if it fails, she speaks with the small one. */
   async function make(text: string, voice: NaturalVoiceId, cancelled: AbortSignal, mood?: Mood): Promise<Uint8Array> {
-    if (voice === "velvet" && acting.status.state === "ready") {
+    const actor = [acting, backup].find((model) => model.status.state === "ready");
+    if (voice === "velvet" && actor) {
       try {
-        return await acting.say(text, voice, cancelled, mood);
+        return await actor.say(text, voice, cancelled, mood);
       } catch (error) {
         if (cancelled.aborted) throw error;
         console.error("[speech] Velvet could not act this line, so the small model speaks it.", error);
