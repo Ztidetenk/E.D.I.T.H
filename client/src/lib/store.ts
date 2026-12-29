@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { AllowedAction, AskLevel } from "@edith/shared/gate";
+import type { AttachmentKind } from "@edith/shared/attachments";
 import type { Mood, Persona } from "@edith/shared/mood";
 import type { LinkStatus } from "@edith/shared/protocol";
 import type { BrainRoute } from "@edith/shared/protocol";
@@ -13,6 +14,8 @@ export type LinkState = "connecting" | "open" | "closed";
 export interface Exchange {
   id: string;
   prompt: string;
+  /** The files that went with it. */
+  attachments?: { name: string; kind: AttachmentKind; thumb: string | null }[];
   text: string;
   /** The spoken line, once the server has separated it from the reply. */
   hud: string | null;
@@ -55,6 +58,8 @@ export interface HudState {
   continueSession: boolean;
   /** Send the current camera or screen frame along. Clears once sent, but stays for a shared screen. */
   attachFrame: boolean;
+  /** The command goes out by itself once the attached files are read. Editing it calls that off. */
+  queued: boolean;
   sessionId: string | null;
   exchanges: Exchange[];
   /** Tool calls that have started and not finished, across the current run. */
@@ -130,6 +135,7 @@ let state: HudState = {
   command: "",
   continueSession: true,
   attachFrame: false,
+  queued: false,
   sessionId: null,
   exchanges: [],
   activeTools: 0,
@@ -217,7 +223,7 @@ export function flip(field: "classify" | "lowMotion" | "cursor" | "fps") {
 
 /** Fill the command bar from outside, for example from voice. */
 export function setCommand(command: string) {
-  setHud({ command });
+  setHud({ command, queued: false });
 }
 
 /** Open the Terminal Deck drawer, optionally on one drone. */

@@ -10,6 +10,7 @@ import {
   MAX_FRAME_LENGTH,
   type VisionFrame,
 } from "@edith/shared/protocol";
+import { MAX_ATTACHMENTS } from "@edith/shared/attachments";
 import { isPersona } from "@edith/shared/mood";
 import { isTier } from "@edith/shared/routing";
 import { createAccess } from "./access.ts";
@@ -111,10 +112,13 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
 }
 
 function readPrompt(message: Message): BrainPrompt {
-  const { requestId, text, sessionId, continueLatest, tier, frame } = message;
+  const { requestId, text, sessionId, continueLatest, tier, frame, attachments } = message;
   if (typeof requestId !== "string" || !requestId) throw new Error("brain.prompt needs a requestId.");
   if (typeof text !== "string") throw new Error("brain.prompt needs text.");
   if (sessionId != null && typeof sessionId !== "string") throw new Error("sessionId must be a string.");
+  if (attachments != null && !(Array.isArray(attachments) && attachments.length <= MAX_ATTACHMENTS && attachments.every((id) => typeof id === "string"))) {
+    throw new Error(`attachments must be at most ${MAX_ATTACHMENTS} ids.`);
+  }
   if (tier != null && !isTier(tier)) throw new Error("tier must be FAST, SEARCH or HEAVY.");
   return {
     type: "brain.prompt",
@@ -125,6 +129,7 @@ function readPrompt(message: Message): BrainPrompt {
     ...(tier ? { tier } : {}),
     classify: message.classify === true,
     ...(frame != null ? { frame: readFrame(frame) } : {}),
+    ...(attachments ? { attachments: attachments as string[] } : {}),
   };
 }
 
