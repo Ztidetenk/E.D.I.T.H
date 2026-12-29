@@ -1,3 +1,6 @@
+import type { CSSProperties } from "react";
+import { MOODS } from "@edith/shared/mood";
+import { MOOD_LOOK } from "../lib/mood";
 import { useHud, pillOf } from "../lib/store";
 
 // The same scatter on every visit.
@@ -12,8 +15,13 @@ const DUST = Array.from({ length: 190 }, (_, i) => {
  */
 export function Backdrop() {
   const alarm = useHud((s) => s.gate !== null || pillOf(s) === "ERROR");
+  const mood = useHud((s) => (s.persona === "LIVELY" ? s.mood : null));
   return (
     <div className="atmosphere" data-alarm={alarm} aria-hidden>
+      {/* One still layer for each mood that only fades, as repainting a gradient this large would cost frames. */}
+      {MOODS.filter((m) => m !== "TSUNDERE").map((m) => (
+        <div key={m} className="mood-light" data-on={m === mood} style={{ "--light": MOOD_LOOK[m].aura } as CSSProperties} />
+      ))}
       <svg className="absolute size-full">
         {DUST.map(({ x, y, r, o }, i) => (
           <circle key={i} cx={`${x}%`} cy={`${y}%`} r={r} fill="#7dd3fc" opacity={o} />

@@ -3,7 +3,7 @@ import { VoiceListener, type ListenerState } from "./listener";
 import { checkSupport, createLocalRecognition, type Recognition } from "./onDevice";
 import { isStandDown, withoutName } from "./phrases";
 import { keyLabel, readTalkKey, watchTalkKey, type TalkKey } from "./talkKey";
-import { pickNatural, pickVoice, sentences, speechParts } from "./speech";
+import { actingParts, pickNatural, pickVoice, sentences, speechParts } from "./speech";
 
 class FakeRecognition extends EventTarget {
   static made: FakeRecognition[] = [];
@@ -274,6 +274,15 @@ describe("voice choice", () => {
       "Only the top three could be confirmed.",
     ]);
     expect(speechParts("Searching.")).toEqual(["Searching."]);
+  });
+
+  it("keeps lines whole for a voice that acts, and never leaves a sound alone", () => {
+    expect(actingParts("Again? The build broke on line twelve. I told you. Not that file, ever. [sigh]")).toEqual([
+      "Again? The build broke on line twelve.",
+      "I told you. Not that file, ever. [sigh]",
+    ]);
+    expect(actingParts("Done. [laugh]")).toEqual(["Done. [laugh]"]);
+    expect(actingParts("A sentence of some length. ".repeat(30)).every((part) => part.length <= 260)).toBe(true);
     const whole = "Yes, the build used 1,250 modules and finished without any warnings.";
     expect(speechParts(whole)).toEqual([whole]);
   });

@@ -1,7 +1,7 @@
 export type GateDecision = 'confirm' | 'abort';
 
 /** Who settled a request. Everything except `click` and `voice` is an automatic abort. */
-export type GateVia = 'click' | 'voice' | 'timeout' | 'disconnected' | 'shutdown';
+export type GateVia = 'click' | 'voice' | 'timeout' | 'disconnected' | 'shutdown' | 'auto';
 
 export interface PendingConfirmation {
   id: string;
@@ -50,6 +50,16 @@ export type GateServerMessage =
 export interface GateAllowedMessage {
   type: 'gate.allowed';
   allowed: AllowedAction[];
+  ask: AskLevel;
+}
+
+/** When E.D.I.T.H. asks: `never`, only for `risky` commands and marked protocols, or for `all` new actions. */
+export type AskLevel = 'never' | 'risky' | 'all';
+
+/** HUD to server: change when E.D.I.T.H. asks. */
+export interface GateAskMessage {
+  type: 'gate.ask';
+  ask: AskLevel;
 }
 
 /** HUD to server: take an "always allow" back. */
