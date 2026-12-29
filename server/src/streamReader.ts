@@ -16,6 +16,8 @@ export class StreamReader {
   /** The key source from system/init, when it is not the claude.ai login. */
   foreignCredential: string | null = null;
   loginRejected = false;
+  /** Every skill that Claude Code found, from system/init. */
+  skills: string[] = [];
   #toolsRunning = new Set<string>();
   #requestId: string;
   #sessionId = "";
@@ -53,6 +55,7 @@ export class StreamReader {
         this.foreignCredential = source;
         return [];
       }
+      if (Array.isArray(message.skills)) this.skills = message.skills.filter((name) => typeof name === "string");
       const first = !this.#sessionId;
       this.#sessionId = string(message.session_id);
       // Background work can start another turn, which repeats init.
@@ -175,7 +178,7 @@ function takeSpoken(answer: string): { spoken: string; text: string } {
 
 function toolTarget(input: unknown): string {
   if (!isObject(input)) return "";
-  for (const key of ["file_path", "notebook_path", "command", "pattern", "query", "url", "description", "path"]) {
+  for (const key of ["file_path", "notebook_path", "command", "pattern", "query", "url", "description", "path", "skill"]) {
     const value = input[key];
     if (typeof value === "string" && value) {
       const line = value.replace(/\s+/g, " ").trim();

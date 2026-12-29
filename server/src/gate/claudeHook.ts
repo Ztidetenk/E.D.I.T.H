@@ -59,9 +59,13 @@ export class ClaudeHookBridge {
   /**
    * With `answerPermissions`, whatever Claude Code would ask permission for is asked on the HUD.
    * `claude -p` needs that, because it refuses otherwise. Terminals ask by themselves, unless the person
-   * wants no questions at all.
+   * wants no questions at all. `settings` go into the same file, because Claude Code reads only one `--settings`.
    */
-  launch(source: string, claudeVersion: string, { answerPermissions = false } = {}): GatedLaunch {
+  launch(
+    source: string,
+    claudeVersion: string,
+    { answerPermissions = false, settings = {} }: { answerPermissions?: boolean; settings?: object } = {},
+  ): GatedLaunch {
     if (!isSupportedClaudeVersion(claudeVersion)) {
       throw new Error(
         `Claude Code ${MIN_CLAUDE_VERSION} or later is needed for the confirmation gate (found "${claudeVersion}"). Run: claude update`,
@@ -72,7 +76,7 @@ export class ClaudeHookBridge {
     const id = randomUUID();
     const token = randomBytes(32).toString('hex');
     const file = join(this.dir, `${id}.json`);
-    writeFileSync(file, JSON.stringify(this.settings(answerPermissions)), { mode: 0o600 });
+    writeFileSync(file, JSON.stringify({ ...settings, ...this.settings(answerPermissions) }), { mode: 0o600 });
     const launch: Launch = { source, answerPermissions, confirmed: new Set(), armed: false, controller: new AbortController() };
     this.launches.set(token, launch);
     return {

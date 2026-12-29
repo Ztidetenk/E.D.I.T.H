@@ -133,6 +133,15 @@ Every prompt gets a model and an effort level, still through your own `claude` l
 
 The wording decides, in under a millisecond. When rules clash, the first match in `route()` in `server/src/modelRouter.ts` wins: "search for the latest build tools" is a search, "search this repo" is coding work. A prompt without a clear signal goes to Sonnet. If the HUD sends `classify: true`, Haiku decides those instead, and Sonnet takes over when it needs more than 3 seconds.
 
+### Skills
+
+E.D.I.T.H. has the skills and plugins that are switched on in your claude.ai account. Claude Code 2.1.273 or later downloads them by itself while you are logged in, so nothing is copied into this repository. To add one, switch it on or upload it in your skill settings on claude.ai. It arrives in the background, usually within a few commands. Skills in `.claude/skills` in your home folder work too. The server's terminal shows how many are ready in a `[skills]` line.
+
+- She picks a fitting skill herself. To be sure, name it: "use your pdf skill ...", or `/anthropic-skills:pdf ...`.
+- Making or changing documents, and work in connected apps such as Instagram or Figma, goes to Opus. Other tasks such as "draft" or "plan" go to Sonnet, which can also use skills but not connected apps.
+- Skills that need the Claude apps or a cloud machine are switched off for her commands. The list is in `server/src/skills.ts`.
+- With Haiku picked on the HUD, she has no skills.
+
 To choose yourself, pick a model on the HUD, or start the prompt with "use opus to ..." or `/opus ...` (also `sonnet` and `haiku`), which wins over the HUD.
 
 All commands and protocol prompts share one conversation, whichever models take turns in it. It survives a restart: the server keeps its id in `.edith/conversation.json` in your home folder. To start a new one, click the clock in the command bar before your next command. Drones have conversations of their own.
@@ -201,7 +210,8 @@ The socket messages carry the same information as the spec's contract under diff
 
 ## Speed
 
-- Haiku and Sonnet runs get the basic tools only (shell, files, web search). They skip your MCP servers, connectors and skills, because Claude Code waits for every server to start before it answers. Opus runs still load everything.
+- Haiku and Sonnet runs get the basic tools only (shell, files, web search). They skip your MCP servers and connectors, because Claude Code waits for every server to start before it answers. Opus runs still load everything.
+- Sonnet and Opus also get your skills. Haiku does not, because the list of skills would slow small talk down.
 - One idle Claude process each for Haiku and Sonnet is kept ready with the conversation loaded, about 100 MB each. They are replaced after every command and every 30 minutes.
 - E.D.I.T.H. speaks each `<hud>` line as soon as it is complete, not at the end of the reply.
 - Every command prints a `[timing]` line in the terminal and the feed, with the seconds since it was sent. It never contains your prompt.

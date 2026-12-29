@@ -185,6 +185,19 @@ test('launch settings fail closed and outlast the confirmation window', async ()
   assert.ok(!JSON.stringify(settings).includes(launch.env.EDITH_GATE_TOKEN!));
 });
 
+test('other settings share the file, but never replace the gate', () => {
+  const gate = new ClaudeHookBridge(new ConfirmationGate(), () => 'http://127.0.0.1:1');
+  const { args, dispose } = gate.launch('HUD', '2.1.358', {
+    answerPermissions: true,
+    settings: { skillListingMaxDescChars: 250, hooks: {}, disableAllHooks: true },
+  });
+  const settings = JSON.parse(readFileSync(args[args.indexOf('--settings') + 1]!, 'utf8'));
+  dispose();
+  assert.equal(settings.skillListingMaxDescChars, 250);
+  assert.equal(settings.disableAllHooks, false);
+  assert.ok(settings.hooks.PreToolUse.length > 0);
+});
+
 test('unsupported versions and hook-disabling flags are refused', () => {
   assert.equal(isSupportedClaudeVersion('2.1.294 (Claude Code)'), false);
   assert.equal(isSupportedClaudeVersion('2.1.295 (Claude Code)'), true);
