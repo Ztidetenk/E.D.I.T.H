@@ -71,12 +71,24 @@ const LIVE = new RegExp(
   ].join("|"),
 );
 
+/** "use your pdf skill". HEAVY runs also load the MCP servers that some skills work through. */
+const NAMED_SKILL = /\b(?:use|using|with|run|start|load|try|apply)\b.{0,60}\bskill\b/;
+/** Making or changing a document, which Claude has skills for. */
+const DOCUMENT =
+  /\b(?:create|make|write|generate|build|prepare|draft|design|edit|change|update|fill|sign|merge|combine|split|rotate|convert|turn|export|read|open|extract|clean|format|put)\b(?:\s+[^\s]+){0,8}?\s+(?:spreadsheets?|excel|workbooks?|powerpoints?|slides?|(?:slide|pitch) ?decks?|decks?|presentations?|word (?:docs?|documents?|files?)|pdfs?|posters?|gifs?)\b/;
+/** Apps that only HEAVY can reach, because the others start without MCP servers and connectors. */
+const CONNECTED =
+  /\b(?:instagram|gmail|figma|wix|google (?:drive|docs?|sheets?|slides|calendar)|my (?:e-?mails?|inbox|dms|calendar)|tear ?sheets?|earnings preview|funding digest)\b/;
+/** Work that one of the operator's skills may be made for. FAST has no skills. */
+const TASK =
+  /^(?:(?:please|now|can you|could you|help me|i need you to) )*(?:write|draft|make|create|design|plan|prepare|review|critique|research|analy[sz]e|audit|organi[sz]e|teach|quiz|train|turn|use|run|start|talk like|brainstorm|outline|rewrite|edit|proofread)\b/;
+
 const VAULT = /\b(?:directives?|schedule|vault|checklist|to-?dos?|to do list)\b/;
 const FOLLOW_UP =
   /^(?:yes|yeah|yep|ok|okay|sure|no|do (?:it|that|so)|go (?:on|ahead)|carry on|continue|proceed|keep going|try again|again|undo|same|now|also|and|then|next)\b/;
 
 const EXTENSION =
-  /(?<![\w.])[\w@()[\]-]*[\w)\]*]?\.(?:[cm]?[jt]sx?|jsonc?|pyw?|ipynb|md|mdx|html?|s?css|less|java|kts?|go|rs|c|cc|cpp|h|hpp|cs|csproj|sln|rb|php|swift|dart|lua|sh|bash|zsh|ps1|bat|cmd|sql|ya?ml|toml|xml|csv|tsv|txt|log|ini|env|lock|vue|svelte|dll|exe)(?![\w-]|\.\w)/i;
+  /(?<![\w.])[\w@()[\]-]*[\w)\]*]?\.(?:[cm]?[jt]sx?|jsonc?|pyw?|ipynb|md|mdx|html?|s?css|less|java|kts?|go|rs|c|cc|cpp|h|hpp|cs|csproj|sln|rb|php|swift|dart|lua|sh|bash|zsh|ps1|bat|cmd|sql|ya?ml|toml|xml|csv|tsv|txt|log|ini|env|lock|vue|svelte|dll|exe|pdf|docx?|dotx|xls[xm]?|pptx?|potx)(?![\w-]|\.\w)/i;
 /** Products that only look like files. */
 const NOT_FILES = /\b(?:node|next|nuxt|vue|react|express|three|d3|chart|ember|backbone|socket)\.(?:js|io)\b/gi;
 const PATH = /\b[a-z]:[\\/]|(?:^|[\s"'(`])(?:~|\.{1,2})?\/[a-z][\w.-]*|\b\w[\w.-]*\\\w|\b[a-z_][\w.-]*(?:\/[\w.-]+){2,}|\bsrc\//i;
@@ -93,11 +105,14 @@ const CODE_BLOCK = /```|`[^`\n]+[(){};=<>][^`\n]*`/;
  *  6. an order to build, fix and so on               -> HEAVY
  *  7. a web search, unless it is about own code      -> SEARCH
  *  8. a definition                                   -> FAST
- *  9. any other coding word                          -> HEAVY
+ *  9. a skill by name, a document, a connected app,
+ *     any other coding word                          -> HEAVY
+ *     "what skills do you have"                      -> SEARCH
  * 10. standings, scores, prices and other live facts,
  *     explaining, comparing, summing up, "latest"    -> SEARCH
- * 11. "go on" and the like in a continued session    -> as before
- * 12. anything else that is short                    -> FAST
+ * 11. another task, such as "draft" or "plan"        -> SEARCH
+ * 12. "go on" and the like in a continued session    -> as before
+ * 13. anything else that is short                    -> FAST
  */
 export function route({ text, pick, hasFrame, hasFiles, continues }: RouteRequest): RouteDecision {
   const named = SLASH.exec(text) ?? SPOKEN.exec(text);
@@ -122,9 +137,14 @@ export function route({ text, pick, hasFrame, hasFiles, continues }: RouteReques
   if (ordered) return decide("HEAVY", "Coding or building task");
   if (LOOKUP.test(said) && !LOCAL.test(said)) return decide("SEARCH", "Web lookup");
   if (short && DEFINITION.test(said)) return decide("FAST", "Quick definition");
+  if (NAMED_SKILL.test(said)) return decide("HEAVY", "Uses a skill");
+  if (/\b(?:your|which|what|any|new) skills\b/.test(said)) return decide("SEARCH", "Asks about her skills");
+  if (DOCUMENT.test(said)) return decide("HEAVY", "Works on a document");
+  if (CONNECTED.test(said)) return decide("HEAVY", "Needs a connected app");
   if (CODING.test(said)) return decide("HEAVY", "Coding or building task");
   if (LIVE.test(said) && !LOCAL.test(said)) return decide("SEARCH", "Live facts");
   if (RESEARCH.test(said)) return decide("SEARCH", "Research or explanation");
+  if (TASK.test(said) && !(continues && FOLLOW_UP.test(said))) return decide("SEARCH", "A task, perhaps for a skill");
   if (short && continues && FOLLOW_UP.test(said)) return decide(continues, "Continues the last command");
   if (short) return decide("FAST", "Short question");
   return decide(null, "No clear signal");

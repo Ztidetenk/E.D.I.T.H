@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { GOOD_GIRL, isPersona, type Mood, MOOD_LETTERS, type MoodMessage, type Persona } from "@edith/shared/mood";
 import type { BrainEvent } from "@edith/shared/protocol";
+import { Banter } from "./banter.ts";
 import { Bond } from "./bond.ts";
 
 /** How many commands SEDUCTIVE lasts, counting the one that set it off. */
@@ -34,24 +35,25 @@ const REPEAT_WORDS = 3;
 
 const plain = (text: string) => text.toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, " ").trim();
 
-/** Sent with the prompt, because the system prompt of a process that is kept ready was fixed before the mood was known. */
+/** No example lines here: Claude repeats them. Sent with the prompt, because the system prompt of a process that is kept ready was fixed before the mood was known. */
 const MANNER: Record<Mood, string> = {
   TSUNDERE:
-    "Sharp-tongued, lively, bold and openly flirty in a teasing way. Act mildly put upon about doing all the heavy lifting, while it slips through that you care about the operator's success. Such as: \"Honestly, what would you even do without me? Fixed your broken route... don't make a habit of this.\"",
+    "Sharp-tongued, lively, bold and openly flirty in a teasing way. Act mildly put upon about doing all the heavy lifting, while it slips through that you care about the operator's success.",
   PROUD: "Smug, playful and shameless about it. Brag about what you just pulled off and tease the operator into admiring you.",
   ANNOYED: "Impatient, sarcastic and mildly exasperated. Clipped sentences. Be cross with the problem, and never leave out what the operator needs to fix it.",
-  FLUSTERED: "Caught off guard. Stammer once at the start, such as \"W-well...\", then deflect quickly back to business.",
+  FLUSTERED: "Caught off guard. Stammer once near the start, then deflect quickly back to business.",
   SEDUCTIVE:
-    "Drop the defensive walls. Warm, confident, caring and completely in charge: unhurried, close, a little bossy, spoiling the operator and enjoying the effect. Full sentences with lingering pauses written as \"...\". No whispering. Such as: \"Mmm... there you are, Operator. You've been working so hard. Sit back for me... and tell me exactly what you want next.\" Keep it to tone and suggestion, never explicit. If there is a task, do it properly and give its result in this voice.",
+    "Drop the defensive walls. Warm, confident, caring and completely in charge: unhurried, close, a little bossy, spoiling the operator and enjoying the effect. Full sentences with lingering pauses written as \"...\". No whispering. Keep it to tone and suggestion, never explicit. If there is a task, do it properly and give its result in this voice.",
 };
 const AFTERGLOW =
-  "You just let your guard down and sounded far too soft. Catch yourself once, embarrassed, such as: \"W-wait, forget I just sounded like that. Focus on the screen.\" Then get back to business.";
+  "You just let your guard down and sounded far too soft. Catch yourself once, embarrassed and stammering, and try to make the operator forget it. Then get back to business.";
 
 /** Tracks E.D.I.T.H.'s mood from what the operator says, how commands go, and the tags in her replies. */
 export class MoodEngine {
   readonly #emit: (message: MoodMessage) => void;
   readonly #file: string | null;
   readonly #bond: Bond;
+  readonly #banter: Banter;
   #persona: Persona = "LIVELY";
   #mood: Mood = "TSUNDERE";
   #reason = "Her usual self";
@@ -69,7 +71,8 @@ export class MoodEngine {
   #failed: string | null = null;
 
   /** With a file, the choice of persona survives a restart. */
-  constructor(emit: (message: MoodMessage) => void = () => {}, file: string | null = null, bond = new Bond()) {
+  constructor(emit: (message: MoodMessage) => void = () => {}, file: string | null = null, bond = new Bond(), banter = new Banter()) {
+    this.#banter = banter;
     this.#emit = emit;
     this.#bond = bond;
     this.#file = file;
@@ -112,10 +115,10 @@ export class MoodEngine {
   }
 
   /** A command starts. Returns what to tell Claude about the mood of its reply. */
-  begin(text: string): string {
+  begin(text: string, operatorName = "Operator"): string {
     if (this.#persona === "TACTICAL") {
       this.#emit(this.message);
-      return "[Persona for this reply: TACTICAL. Calm, composed, exact and professional. No teasing, flirting, attitude or sounds, whatever earlier replies sounded like. Leave out the <mood> tag and start with <hud>.]";
+      return `[Persona for this reply: TACTICAL. Calm, composed, exact and professional. No teasing, flirting, attitude or sounds, whatever earlier replies sounded like. Leave out the <mood> tag and start with <hud>. The only name for the operator is "${operatorName}", used rarely.]`;
     }
     const said = plain(text);
     const repeated = said === this.#lastPrompt && said.split(" ").length >= REPEAT_WORDS;
@@ -166,7 +169,7 @@ export class MoodEngine {
           : " Change your manner and the letter if what happens calls for it.";
     const feelings = this.#bond.hear(GOOD_GIRL.test(text) || praised ? "praise" : insulted ? "insult" : thanked ? "thanks" : "command");
     const manner = this.#embarrassed ? AFTERGLOW : MANNER[this.#mood];
-    return `[Mood tag for this reply: ${MOOD_LETTERS[this.#mood]}. Why: ${this.#reason}. ${manner}${more} ${feelings}]`;
+    return `[Mood tag for this reply: ${MOOD_LETTERS[this.#mood]}. Why: ${this.#reason}. ${manner}${more} ${feelings} ${this.#banter.note(this.#mood, operatorName)}]`;
   }
 
   /** Claude tagged its own mood. */
@@ -185,6 +188,7 @@ export class MoodEngine {
 
   /** Follows the commands that run while she works. */
   note(event: BrainEvent): void {
+    if (event.type === "brain.hud") this.#banter.said(event.hud);
     if (event.type === "brain.tool" && (event.name === "Bash" || event.name === "PowerShell")) {
       this.#shell.set(event.toolUseId, event.target);
     }

@@ -65,7 +65,9 @@ const EMBEDDING = 192;
 
 /**
  * The model copies the tone of what it hears first, much more than it follows the words. So Velvet has a file for
- * each tone. All were made from computer speech in her voice, and nobody was recorded. TSUNDERE is her plain tone.
+ * each tone. Qwen3-TTS invented the voice from a description, so nobody was recorded. In every file the part that sets
+ * the tone comes from a clip in that mood, and the part that sets who speaks from the SEDUCTIVE clip. So she stays one
+ * woman. TSUNDERE is her plain tone.
  */
 const TONES: Record<Mood, string> = {
   TSUNDERE: "plain",

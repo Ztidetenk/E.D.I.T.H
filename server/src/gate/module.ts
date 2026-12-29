@@ -2,6 +2,7 @@ import type { GateAllowedMessage } from '@edith/shared/gate';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { ServerModule } from '../modules.ts';
+import { SKILL_SETTINGS } from '../skills.ts';
 import { AllowList, isAskLevel } from './allowList.ts';
 import { ClaudeHookBridge, HOOK_PATH } from './claudeHook.ts';
 import { ConfirmationGate } from './confirmationGate.ts';
@@ -28,7 +29,7 @@ export const gateModule: ServerModule = ({ app, hub, brain, config }) => {
   app.post(HOOK_PATH, active.handle);
 
   brain.extendLaunch(({ cliVersion }) => {
-    const launch = active.launch('HUD', cliVersion, { answerPermissions: true });
+    const launch = active.launch('HUD', cliVersion, { answerPermissions: true, settings: SKILL_SETTINGS });
     return {
       args: launch.args,
       env: launch.env,

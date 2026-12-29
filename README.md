@@ -80,7 +80,7 @@ Listening needs a browser that recognises speech on the device: desktop Chrome 1
 
 "Get natural voices" downloads [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) once (about 330 MB, Apache 2.0) from Hugging Face into `.edith/voice`. After that the server makes the speech itself and works offline. Velvet is the default. Delete that folder to remove the voices.
 
-Velvet acts with [Chatterbox Turbo](https://huggingface.co/ResembleAI/chatterbox-turbo-ONNX) (MIT, about 1 GB, in `.edith/voice-acting`). It downloads by itself once the voices above are there. She has a tone for each mood, and Claude can write sounds such as `[sigh]` into her lines, which you hear and don't see. It runs on the graphics card, or on the processor where that is faster or the only way. The voice menu shows which one and how fast. If it can't keep up with speech, Velvet stays with the small model. `EDITH_VOICE_DEVICE=cpu` keeps it off the graphics card. The tones in `server/src/speech/velvet` were made from computer speech, so no person was recorded.
+Velvet acts with [Chatterbox Turbo](https://huggingface.co/ResembleAI/chatterbox-turbo-ONNX) (MIT, about 1 GB, in `.edith/voice-acting`). It downloads by itself once the voices above are there. She has a tone for each mood, and Claude can write sounds such as `[sigh]` into her lines, which you hear and don't see. It runs on the graphics card, or on the processor where that is faster or the only way. The voice menu shows which one and how fast. If it can't keep up with speech, Velvet stays with the small model. `EDITH_VOICE_DEVICE=cpu` keeps it off the graphics card. The tones in `server/src/speech/velvet` come from a voice that [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Apache 2.0) invented from a description, so no person was recorded.
 
 The Intel Wire shows a Voice entry for each spoken line, with the time to the first sound, or the reason when she could not speak. With several HUD windows open, the one you looked at last speaks, even while it is hidden.
 
@@ -93,7 +93,8 @@ E.D.I.T.H. has five moods: `TSUNDERE` (her usual self), `PROUD`, `ANNOYED`, `FLU
 - Praise and thanks fluster her. A failing command annoys her and a passing build or test makes her proud. Stopping her or sending the same thing twice annoys her too. Claude can also pick one of these four itself with a `<mood>` tag.
 - "Good girl", typed or spoken, makes her seductive for two commands, then flustered for one. "Anyway", "back to work" or a failed command ends it early. Claude cannot start it by itself.
 - She remembers how you treat her, in `.edith/bond.json` in your home folder. Praise brings her closer, insults annoy her and set her back, and days apart let it fade a little. She also notices when you have been away for hours or are still up late at night. The idea comes from the mood system of [WaifuAI](https://github.com/altesco/WaifuAI). Delete the file to start over.
-- **PERSONA** in the top bar switches between `LIVELY` and `TACTICAL`. Tactical is serious at once: no moods, the plain voice and colours, and what she is saying stops. Spoken lines from before stay off the screen, and so do Intel Log entries about "good girl". The server remembers the choice in `.edith/persona.json` in your home folder.
+- She does not repeat herself: with each command Claude gets her latest lines to stay away from, and another way to begin. She calls you by your name (`OPERATOR_NAME`), or sir, boss, master, daddy and others, depending on her mood, and often by no name at all. The lists are in `server/src/banter.ts`.
+- **PERSONA** in the top bar switches between `LIVELY` and `TACTICAL`. Tactical is serious at once: no moods, no pet names, the plain voice and colours, and what she is saying stops. Spoken lines from before stay off the screen, and so do Intel Log entries about "good girl". The server remembers the choice in `.edith/persona.json` in your home folder.
 
 Claude only gets a letter for each mood, because it kept writing the names into its sentences. A name that still turns up in a reply, for example copied from earlier in the conversation, is taken out before the HUD shows or says it.
 
@@ -146,6 +147,15 @@ Every prompt gets a model and an effort level, still through your own `claude` l
 | `HEAVY` | Opus 5.6, high | Code, building, files, bugs, and anything with a picture or an attached file |
 
 The wording decides, in under a millisecond. When rules clash, the first match in `route()` in `server/src/modelRouter.ts` wins: "search for the latest build tools" is a search, "search this repo" is coding work. A prompt without a clear signal goes to Sonnet. If the HUD sends `classify: true`, Haiku decides those instead, and Sonnet takes over when it needs more than 3 seconds.
+
+### Skills
+
+E.D.I.T.H. has the skills and plugins that are switched on in your claude.ai account. Claude Code 2.1.273 or later downloads them by itself while you are logged in, so nothing is copied into this repository. To add one, switch it on or upload it in your skill settings on claude.ai. It arrives in the background, usually within a few commands. Skills in `.claude/skills` in your home folder work too. The server's terminal shows how many are ready in a `[skills]` line.
+
+- She picks a fitting skill herself. To be sure, name it: "use your pdf skill ...", or `/anthropic-skills:pdf ...`.
+- Making or changing documents, and work in connected apps such as Instagram or Figma, goes to Opus. Other tasks such as "draft" or "plan" go to Sonnet, which can also use skills but not connected apps.
+- Skills that need the Claude apps or a cloud machine are switched off for her commands. The list is in `server/src/skills.ts`.
+- With Haiku picked on the HUD, she has no skills.
 
 To choose yourself, pick a model on the HUD, or start the prompt with "use opus to ..." or `/opus ...` (also `sonnet` and `haiku`), which wins over the HUD.
 
@@ -215,7 +225,8 @@ The socket messages carry the same information as the spec's contract under diff
 
 ## Speed
 
-- Haiku and Sonnet runs get the basic tools only (shell, files, web search). They skip your MCP servers, connectors and skills, because Claude Code waits for every server to start before it answers. Opus runs still load everything.
+- Haiku and Sonnet runs get the basic tools only (shell, files, web search). They skip your MCP servers and connectors, because Claude Code waits for every server to start before it answers. Opus runs still load everything.
+- Sonnet and Opus also get your skills. Haiku does not, because the list of skills would slow small talk down.
 - One idle Claude process each for Haiku and Sonnet is kept ready with the conversation loaded, about 100 MB each. They are replaced after every command and every 30 minutes.
 - E.D.I.T.H. speaks each `<hud>` line as soon as it is complete, not at the end of the reply.
 - Every command prints a `[timing]` line in the terminal and the feed, with the seconds since it was sent. It never contains your prompt.
