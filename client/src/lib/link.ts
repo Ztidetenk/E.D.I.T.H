@@ -209,6 +209,8 @@ export function submitCommand(text?: string, frame?: VisionFrame): boolean {
   else if (hud.classify) message.classify = true;
   // The server knows which conversation that is, so all windows and protocols share it.
   if (hud.continueSession) message.continueLatest = true;
+  // She only talks about her body while the operator can see it.
+  message.body = hud.avatar ? "avatar" : "core";
   const look = asksToLook(prompt, getFeed().kind);
   const picture = frame ?? (isLive() && (hud.attachFrame || look) ? captureFrame() : null);
   if (picture) message.frame = picture;
