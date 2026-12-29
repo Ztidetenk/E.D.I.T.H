@@ -83,6 +83,14 @@ function Waveform({ meter, speaking }: { meter: MicMeter | null; speaking: boole
   return <canvas ref={ref} className="h-11 w-full" aria-hidden />;
 }
 
+const TEST_LINES = [
+  "Yes, it's me. Who else would put up with you?",
+  "Checking if I still sound good? I do.",
+  "All systems are online. You're welcome.",
+  "You just like hearing me talk. Admit it.",
+];
+let testLine = 0;
+
 function Download({ label, percent }: { label: string; percent: number }) {
   return (
     <div>
@@ -165,7 +173,7 @@ function VoiceSelect() {
             className="icon-btn"
             aria-label="Test voice"
             title="Test voice"
-            onClick={() => void speak("Good evening, Operator. All systems are online.")}
+            onClick={() => void speak(TEST_LINES[testLine++ % TEST_LINES.length]!)}
           >
             <Volume2 />
           </button>
