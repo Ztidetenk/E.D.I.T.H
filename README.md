@@ -133,6 +133,21 @@ Pictures stay in the page. One frame, at most 1280 pixels wide, goes to Claude C
 
 `@mediapipe/tasks-vision` is pinned to 0.10.35. From 1.0.0 on it sends usage metrics to Google and has no switch for that. The runtime is served from the installed package, not from the CDN in the spec.
 
+## Attached files
+
+Click the paperclip in the command bar, drop files anywhere on the HUD, or paste a picture. Up to 10 files of 2 GB each go along with the next command. You can send right away: the command waits until the files are read.
+
+- **Pictures** go straight to Claude, at most 1920 pixels wide or high.
+- **Videos** cannot go to Claude as they are, so she gets up to 24 still pictures, each with its time: one a second in a short video, further apart in a long one. She does not see what happens in between. She also gets a transcript of what is said.
+- **Sound files** go as a transcript. Music and other sounds are not described.
+- **Anything else** goes as a path, and she opens it with her tools.
+
+Your browser takes the pictures and the sound out of a file, so it has to be able to play it. MP4, MOV, WebM, MP3 and WAV work in Chrome. A file it cannot open, such as most HEIC photos, is sent as an ordinary file, and its tile says so.
+
+The transcript is made on your computer with [Whisper small](https://huggingface.co/onnx-community/whisper-small) (Apache 2.0, about 250 MB). It downloads into `.edith/listening` with the first file that has sound, and works out the language by itself. It covers the first 30 minutes, and needs a file of at most 1 GB and 2 hours.
+
+Copies of attached files stay in `.edith/attachments` for three days, so you can ask about them again. Commands with attached files go to Opus unless you picked a model.
+
 ## Which model answers
 
 Every prompt gets a model and an effort level, still through your own `claude` login:
@@ -141,7 +156,7 @@ Every prompt gets a model and an effort level, still through your own `claude` l
 | - | - | - |
 | `FAST` | Haiku 5.5, low | Short questions, definitions, greetings, checks of your directives |
 | `SEARCH` | Sonnet 5.6, low | Web searches, live facts such as standings and prices, news, summaries, explanations, advice |
-| `HEAVY` | Opus 5.6, high | Code, building, files, bugs, and anything with a picture |
+| `HEAVY` | Opus 5.6, high | Code, building, files, bugs, and anything with a picture or an attached file |
 
 The wording decides, in under a millisecond. When rules clash, the first match in `route()` in `server/src/modelRouter.ts` wins: "search for the latest build tools" is a search, "search this repo" is coding work. A prompt without a clear signal goes to Sonnet. If the HUD sends `classify: true`, Haiku decides those instead, and Sonnet takes over when it needs more than 3 seconds.
 

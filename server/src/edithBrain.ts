@@ -2,6 +2,7 @@ import type { ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 import type { BrainErrorCode, BrainEvent, BrainPrompt } from "@edith/shared/protocol";
 import { type Tier, TIERS } from "@edith/shared/routing";
+import type { AttachmentStore, ContentBlock } from "./attachments/store.ts";
 import { childEnv } from "./childEnv.ts";
 import { spawnClaude, stopClaude } from "./claudeCli.ts";
 import type { LinkMonitor } from "./linkMonitor.ts";
@@ -110,6 +111,8 @@ export class EdithBrain {
   #lastTier: Tier | null = null;
   #conversation: Conversation;
   #mood: MoodEngine;
+  /** Where the files are that a prompt names. Set by the attachments module. */
+  attachments: Pick<AttachmentStore, "blocks"> | null = null;
   #skillCount = -1;
 
   constructor(
@@ -236,6 +239,7 @@ export class EdithBrain {
       text: request.text,
       pick: request.tier,
       hasFrame: request.frame !== undefined,
+      hasFiles: Boolean(request.attachments?.length),
       continues: continuing ? this.#lastTier : null,
     });
     if (tier) return { tier, reason, text };
@@ -325,6 +329,10 @@ export class EdithBrain {
     }
     // Claude Code only knows its own commands, such as /compact, at the very start.
     if (!prompt.startsWith("/")) prompt = `${note}\n\n${prompt}`;
+    // The operator's words come last, because Claude Code takes the last text for the prompt.
+    const content: string | ContentBlock[] = request.attachments?.length
+      ? [...this.attachments!.blocks(request.attachments), { type: "text", text: prompt }]
+      : prompt;
 
     const { requestId } = request;
     const spare = args.length === 0 ? this.#takeSpare(chosen.tier, sessionId) : null;
@@ -348,7 +356,7 @@ export class EdithBrain {
     child.stderr!.setEncoding("utf8").on("data", (chunk: string) => (stderr = (stderr + chunk).slice(-2000)));
     child.on("error", (error) => (spawnError = error));
     // stdin keeps the prompt out of the process list and away from argument limits.
-    child.stdin!.end(`${JSON.stringify({ type: "user", message: { role: "user", content: prompt } })}\n`);
+    child.stdin!.end(`${JSON.stringify({ type: "user", message: { role: "user", content } })}\n`);
 
     let timedOut = false;
     let watchdog: NodeJS.Timeout | undefined;

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { X } from "lucide-react";
+import { AttachmentThumb } from "../attachments";
 import { setHud, useHud, type Exchange } from "../lib/store";
 import { isEntryHidden, isLineHidden } from "../lib/mood";
 import { stripHudTags } from "../lib/speech";
@@ -45,6 +46,16 @@ function Entry({ e }: { e: Exchange }) {
           {new Date(e.startedAt).toLocaleTimeString([], { hour12: false })}
         </time>
       </div>
+      {!!e.attachments?.length && (
+        <ul aria-label="Attached files" className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+          {e.attachments.map((file, i) => (
+            <li key={i} className="meta flex items-center gap-2">
+              <AttachmentThumb kind={file.kind} thumb={file.thumb} />
+              <span className="max-w-56 truncate" title={file.name}>{file.name}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="md mt-2">
         {e.hud && !hidden && <p className="text-[0.9375rem] text-optic">{e.hud}</p>}
         <Markdown

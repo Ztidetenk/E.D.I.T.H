@@ -1,4 +1,5 @@
 import { useCallback, useEffect, type CSSProperties } from "react";
+import { DropZone } from "./attachments";
 import { Backdrop } from "./components/Backdrop";
 import { BootCalibration } from "./components/BootCalibration";
 import { CommandDock } from "./components/CommandDock";
@@ -63,6 +64,7 @@ export function App() {
           </div>
           <GateSlot />
         </div>
+        {booted && <DropZone />}
         <BootCalibration onDone={finishBoot} />
       </VoiceProvider>
     </Feedback>

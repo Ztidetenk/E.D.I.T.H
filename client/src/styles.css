@@ -743,3 +743,103 @@ button:disabled {
 .avatar-canvas {
   mask-image: linear-gradient(to bottom, black 78%, transparent);
 }
+
+/* ---- Attached files ---- */
+
+.attachment {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0.25rem 0.3rem 0.3rem;
+  overflow: hidden;
+  border: 1px solid rgb(148 163 184 / 0.13);
+  border-radius: 0.875rem;
+  background: rgb(148 163 184 / 0.05);
+  transition: border-color 0.3s;
+}
+.attachment[data-state="working"] {
+  border-color: rgb(56 189 248 / 0.34);
+}
+.attachment[data-state="failed"] {
+  border-color: rgb(239 68 68 / 0.5);
+}
+.attachment-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  overflow: hidden;
+  border-radius: 0.625rem;
+  background: rgb(56 189 248 / 0.08);
+}
+.attachment-thumb > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.attachment-badge {
+  position: absolute;
+  right: 0.15rem;
+  bottom: 0.15rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  padding: 0.1rem;
+  border-radius: 0.25rem;
+  background: rgb(2 4 8 / 0.72);
+  color: var(--color-optic);
+}
+/* A line of light runs over the picture while it is read. */
+.attachment-scan::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent, rgb(125 211 252 / 0.55) 46%, white 50%, transparent 52%);
+  animation: attachment-scan 1.3s linear infinite;
+}
+@keyframes attachment-scan {
+  from {
+    transform: translateY(-60%);
+  }
+  to {
+    transform: translateY(60%);
+  }
+}
+.attachment-bar {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  transform-origin: left;
+  background: linear-gradient(90deg, var(--color-ice), var(--color-ice-soft));
+  box-shadow: 0 0 8px var(--color-ice);
+  transition: transform 0.3s;
+}
+
+.drop-zone {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  /* The pointer must keep reaching the page, or each move would look like leaving it. */
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 45%, rgb(8 47 73 / 0.72), rgb(2 4 8 / 0.92) 65%);
+}
+.drop-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 3.5rem 5.5rem;
+  --c: var(--color-ice);
+  background:
+    linear-gradient(var(--c) 0 0) 0 0 / 2.25rem 2px, linear-gradient(var(--c) 0 0) 0 0 / 2px 2.25rem,
+    linear-gradient(var(--c) 0 0) 100% 0 / 2.25rem 2px, linear-gradient(var(--c) 0 0) 100% 0 / 2px 2.25rem,
+    linear-gradient(var(--c) 0 0) 0 100% / 2.25rem 2px, linear-gradient(var(--c) 0 0) 0 100% / 2px 2.25rem,
+    linear-gradient(var(--c) 0 0) 100% 100% / 2.25rem 2px, linear-gradient(var(--c) 0 0) 100% 100% / 2px 2.25rem;
+  background-repeat: no-repeat;
+}

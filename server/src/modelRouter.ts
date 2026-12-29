@@ -10,6 +10,8 @@ export interface RouteRequest {
   /** Picked on the HUD. Only a model named in the prompt itself wins over it. */
   pick?: Tier;
   hasFrame?: boolean;
+  /** Files are attached. Those can be pictures, videos or documents. */
+  hasFiles?: boolean;
   /** The tier of the conversation this prompt continues, if it continues one. */
   continues?: Tier | null;
 }
@@ -97,7 +99,7 @@ const CODE_BLOCK = /```|`[^`\n]+[(){};=<>][^`\n]*`/;
  *
  *  1. a model named at the start of the prompt
  *  2. the model picked on the HUD
- *  3. a picture                                      -> HEAVY
+ *  3. a picture or an attached file                  -> HEAVY
  *  4. a short check of the directives or schedule    -> FAST
  *  5. code, a file name or a path                    -> HEAVY
  *  6. an order to build, fix and so on               -> HEAVY
@@ -112,7 +114,7 @@ const CODE_BLOCK = /```|`[^`\n]+[(){};=<>][^`\n]*`/;
  * 12. "go on" and the like in a continued session    -> as before
  * 13. anything else that is short                    -> FAST
  */
-export function route({ text, pick, hasFrame, continues }: RouteRequest): RouteDecision {
+export function route({ text, pick, hasFrame, hasFiles, continues }: RouteRequest): RouteDecision {
   const named = SLASH.exec(text) ?? SPOKEN.exec(text);
   if (named) {
     const name = named[1]!.toLowerCase();
@@ -121,6 +123,7 @@ export function route({ text, pick, hasFrame, continues }: RouteRequest): RouteD
   const decide = (tier: Tier | null, reason: string): RouteDecision => ({ tier, reason, text });
   if (pick) return decide(pick, "Picked on the HUD");
   if (hasFrame) return decide("HEAVY", "Has a picture to analyse");
+  if (hasFiles) return decide("HEAVY", "Has attached files");
 
   // Links are full of slashes and file endings that say nothing about the task.
   const plain = text.replace(/\bhttps?:\/\/\S+/gi, " ").replace(NOT_FILES, " ").trim();

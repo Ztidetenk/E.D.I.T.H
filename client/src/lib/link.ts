@@ -1,7 +1,9 @@
 import { stripMood, type Persona, type PersonaSet } from "@edith/shared/mood";
+import type { AttachmentProgress } from "@edith/shared/attachments";
 import type { BrainCancel, BrainPrompt, CoreServerMessage, VisionFrame } from "@edith/shared/protocol";
 import { TIERS } from "@edith/shared/routing";
 import type { TelemetryMessage } from "@edith/shared/telemetry";
+import { attachmentsSettled, getAttached, onProgress, takeAttached } from "../attachments/store";
 import { captureFrame, getFeed, isLive } from "../vision/feed";
 import { asksToLook } from "../vision/phrases";
 import {
@@ -16,8 +18,10 @@ import {
   type Exchange,
 } from "./store";
 
-export type ServerMessage = CoreServerMessage | TelemetryMessage;
+export type ServerMessage = CoreServerMessage | TelemetryMessage | AttachmentProgress;
 
+/** For files that were sent without a word. */
+const LOOK_AT_FILES = "Look at what I attached.";
 const FILES_SHOWN = 4;
 const FILE_EVENT = { added: "File added", changed: "File changed", removed: "File removed" };
 
@@ -56,13 +60,13 @@ function endRun() {
 }
 
 /** Marks a run as in progress, adding it if another window started it. */
-function track(id: string, prompt: string, persona = getHud().persona) {
+function track(id: string, prompt: string, persona = getHud().persona, attachments?: Exchange["attachments"]) {
   const { exchanges } = getHud();
   if (exchanges.some((e) => e.id === id)) {
     patchExchange(id, () => ({ status: "running", error: undefined, persona }));
     return;
   }
-  const added: Exchange = { id, prompt, text: "", hud: null, persona, status: "running", startedAt: Date.now() };
+  const added: Exchange = { id, prompt, attachments, text: "", hud: null, persona, status: "running", startedAt: Date.now() };
   setHud({ exchanges: [...exchanges, added] });
 }
 
@@ -85,6 +89,9 @@ export function apply(msg: ServerMessage) {
       break;
     case "telemetry":
       recordTelemetry(msg);
+      break;
+    case "attachment.progress":
+      onProgress(msg);
       break;
     case "brain.start":
       track(msg.requestId, msg.prompt, msg.persona);
@@ -198,11 +205,24 @@ export function connect(): () => void {
  * Sends the given text, or whatever is in the command bar. False if it could not be sent.
  * A camera or screen frame goes along when it is passed in, when "Attach vision frame" is on
  * (it turns itself on for a shared screen), or when the command itself asks to look.
+ * Attached files go along too, except with a scan. While they are still being read, the command waits for them.
  */
 export function submitCommand(text?: string, frame?: VisionFrame): boolean {
   const hud = getHud();
-  const prompt = (text ?? hud.command).trim();
+  // A picture passed in is what the command is about.
+  const files = frame ? [] : getAttached();
+  const prompt = (text ?? hud.command).trim() || (files.length > 0 ? LOOK_AT_FILES : "");
   if (!prompt || !canCommand(hud)) return false;
+  if (files.some((file) => file.state === "working")) {
+    if (hud.queued) return true;
+    setHud({ command: text ?? hud.command, queued: true });
+    void attachmentsSettled().then((allRead) => {
+      if (!getHud().queued) return;
+      setHud({ queued: false });
+      if (allRead) submitCommand();
+    });
+    return true;
+  }
   const id = crypto.randomUUID();
   const message: BrainPrompt = { type: "brain.prompt", requestId: id, text: prompt };
   if (hud.pick) message.tier = hud.pick;
@@ -212,11 +232,15 @@ export function submitCommand(text?: string, frame?: VisionFrame): boolean {
   const look = asksToLook(prompt, getFeed().kind);
   const picture = frame ?? (isLive() && (hud.attachFrame || look) ? captureFrame() : null);
   if (picture) message.frame = picture;
+  const ready = files.filter((file) => file.state === "ready");
+  if (ready.length > 0) message.attachments = ready.map((file) => file.id!);
   if (!sendMessage(message)) return false;
-  setHud({ command: "", attachFrame: hud.attachFrame && getFeed().kind === "screen", continueSession: true });
+  if (files.length > 0) takeAttached();
+  setHud({ command: "", queued: false, attachFrame: hud.attachFrame && getFeed().kind === "screen", continueSession: true });
   if (picture) pushFeed("system", "Vision frame sent to Claude Code");
-  else if (look) pushFeed("system", "No picture was attached", "Open AR Vision or Screen Intel first.");
-  track(id, prompt);
+  else if (look && ready.length === 0) pushFeed("system", "No picture was attached", "Open AR Vision or Screen Intel first.");
+  for (const file of ready) pushFeed("system", "Attached", `${file.name}, ${file.line}`);
+  track(id, prompt, hud.persona, ready.map(({ name, kind, thumb }) => ({ name, kind, thumb })));
   return true;
 }
 

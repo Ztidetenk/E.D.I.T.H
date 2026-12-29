@@ -60,6 +60,8 @@ export interface BrainPrompt {
   classify?: boolean;
   /** A camera or screen frame to look at together with the text. */
   frame?: VisionFrame;
+  /** Ids of files uploaded to /api/attachments, see attachments.ts. */
+  attachments?: string[];
 }
 export interface VisionFrame {
   mediaType: "image/jpeg" | "image/png" | "image/webp";
