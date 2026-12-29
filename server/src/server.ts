@@ -3,6 +3,8 @@ import { homedir } from "node:os";
 import path from "node:path";
 import express from "express";
 import {
+  BODIES,
+  type Body,
   type BrainCancel,
   type BrainError,
   type BrainPrompt,
@@ -112,7 +114,7 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
 }
 
 function readPrompt(message: Message): BrainPrompt {
-  const { requestId, text, sessionId, continueLatest, tier, frame, attachments } = message;
+  const { requestId, text, sessionId, continueLatest, tier, frame, attachments, body } = message;
   if (typeof requestId !== "string" || !requestId) throw new Error("brain.prompt needs a requestId.");
   if (typeof text !== "string") throw new Error("brain.prompt needs text.");
   if (sessionId != null && typeof sessionId !== "string") throw new Error("sessionId must be a string.");
@@ -128,6 +130,7 @@ function readPrompt(message: Message): BrainPrompt {
     continueLatest: continueLatest === true,
     ...(tier ? { tier } : {}),
     classify: message.classify === true,
+    ...(BODIES.includes(body as Body) ? { body: body as Body } : {}),
     ...(frame != null ? { frame: readFrame(frame) } : {}),
     ...(attachments ? { attachments: attachments as string[] } : {}),
   };

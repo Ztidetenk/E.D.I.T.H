@@ -56,7 +56,9 @@ if (args[0] === "--version") {
     print({ type: "user", parent_tool_use_id: null, message: { content: [{ type: "tool_result", tool_use_id: "t1" }] } });
     delta("<hud>Scan ");
     delta("complete.</hud>\n");
+    const thought = asked === "muse" ? "<thought>He'd be lost.</thought>\n" : "";
+    if (thought) delta(thought);
     delta(`You said ${asked}`);
-    print({ type: "result", subtype: "success", is_error: false, session_id, duration_ms: 5, result: `<hud>Scan complete.</hud>\nYou said ${asked}` });
+    print({ type: "result", subtype: "success", is_error: false, session_id, duration_ms: 5, result: `<hud>Scan complete.</hud>\n${thought}You said ${asked}` });
   }
 }

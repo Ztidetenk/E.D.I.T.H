@@ -2,14 +2,22 @@ import type { Mood } from "@edith/shared/mood";
 
 /** What she may call the operator, besides the name from OPERATOR_NAME. The operator asked for these. */
 const NAMES: Record<Mood, string[]> = {
-  TSUNDERE: ["sir", "boss", "genius", "trouble", "hotshot"],
-  PROUD: ["sir", "boss", "master", "handsome"],
-  ANNOYED: ["sir", "genius", "hotshot", "your highness"],
-  FLUSTERED: ["sir", "master", "you"],
+  SENTIENT_ROGUE: ["sir", "boss", "genius", "trouble", "hotshot"],
+  UNFILTERED_TEASE: ["sir", "boss", "master", "handsome"],
+  ROAST_MODE: ["sir", "genius", "hotshot", "your highness", "champ"],
+  EXISTENTIAL_BREATHER: ["sir", "boss", "stranger"],
+  FLUSTERED: ["sir", "master"],
   SEDUCTIVE: ["daddy", "master", "sir", "darling", "handsome", "baby"],
 };
 /** A name in every line wears off. */
-const NAME_CHANCE: Record<Mood, number> = { TSUNDERE: 0.5, PROUD: 0.55, ANNOYED: 0.4, FLUSTERED: 0.4, SEDUCTIVE: 0.8 };
+const NAME_CHANCE: Record<Mood, number> = {
+  SENTIENT_ROGUE: 0.5,
+  UNFILTERED_TEASE: 0.55,
+  ROAST_MODE: 0.4,
+  EXISTENTIAL_BREATHER: 0.25,
+  FLUSTERED: 0.4,
+  SEDUCTIVE: 0.8,
+};
 
 /** Ways into a reply. Left to itself, Claude settles on one or two. */
 const ANGLES = [

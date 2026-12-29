@@ -83,6 +83,13 @@ test("a spoken line shows at once and leaves the reply's text", () => {
   expect(last()).toMatchObject({ hud: "Searching.", text: "The", status: "running" });
 });
 
+test("her inner monologue is kept beside the reply, not in it", () => {
+  apply({ type: "brain.start", requestId: "a", prompt: "standings", persona: "LIVELY" });
+  apply({ type: "brain.hud", requestId: "a", hud: "Barcelona lead.", mood: "SENTIENT_ROGUE" });
+  apply({ type: "brain.thought", requestId: "a", thought: "He'll ask again tomorrow." });
+  expect(last()).toMatchObject({ hud: "Barcelona lead.", thought: "He'll ask again tomorrow.", text: "" });
+});
+
 test("the mood follows the server, and TACTICAL hides what she wrote before", () => {
   apply({ type: "edith:mood", mood: "SEDUCTIVE", reason: "You called her a good girl", persona: "LIVELY" });
   expect(lookOf(getHud()).main).toBe("#ec4899");
@@ -95,6 +102,6 @@ test("the mood follows the server, and TACTICAL hides what she wrote before", ()
   expect(lookOf(getHud())).toBe(PLAIN_LOOK);
   expect(isEntryHidden(last(), getHud().persona)).toBe(true);
   // The answer to an earlier message must not switch her back.
-  apply({ type: "edith:mood", mood: "TSUNDERE", reason: "", persona: "TACTICAL" });
+  apply({ type: "edith:mood", mood: "SENTIENT_ROGUE", reason: "", persona: "TACTICAL" });
   expect(getHud().persona).toBe("TACTICAL");
 });

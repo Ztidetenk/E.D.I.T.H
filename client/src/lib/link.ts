@@ -37,7 +37,7 @@ let wanted: Persona | null = null;
 /** Changes the HUD at once. The server follows, for replies from then on. */
 export function setPersona(persona: Persona) {
   wanted = persona;
-  setHud({ persona, mood: "TSUNDERE", moodReason: "" });
+  setHud({ persona, mood: "SENTIENT_ROGUE", moodReason: "" });
   sendMessage({ type: "persona.set", persona } satisfies PersonaSet);
 }
 
@@ -111,6 +111,9 @@ export function apply(msg: ServerMessage) {
       // Shown and spoken by itself from here on.
       patchExchange(msg.requestId, (e) => ({ hud: msg.hud, mood: msg.mood, text: stripMood(e.text).replace(/<hud>[\s\S]*?<\/hud>\s*/gi, "") }));
       break;
+    case "brain.thought":
+      patchExchange(msg.requestId, () => ({ thought: msg.thought }));
+      break;
     case "brain.timing":
       pushFeed("system", "Timing", msg.line);
       break;
@@ -129,7 +132,7 @@ export function apply(msg: ServerMessage) {
       pushFeed("system", `Retrying, ${msg.attempt} of ${msg.maxRetries}`, msg.reason);
       break;
     case "brain.result":
-      patchExchange(msg.requestId, (e) => ({ status: "done", denied: msg.denied, hud: msg.hud, mood: msg.mood, text: msg.text || (msg.hud ? "" : e.text) }));
+      patchExchange(msg.requestId, (e) => ({ status: "done", denied: msg.denied, hud: msg.hud, thought: msg.thought, mood: msg.mood, text: msg.text || (msg.hud ? "" : e.text) }));
       for (const { name, target } of msg.denied) pushFeed("error", `${name} not allowed`, target);
       setHud({ sessionId: msg.sessionId });
       endRun();

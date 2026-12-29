@@ -23,6 +23,8 @@ export interface Exchange {
   text: string;
   /** The spoken line, once the server has separated it from the reply. */
   hud: string | null;
+  /** Her inner monologue about it. Shown under the line, and never spoken or logged. */
+  thought?: string;
   /** The mood of that line. */
   mood?: Mood;
   /** Whether the reply was written with her personality on. Not set for protocols. */
@@ -150,7 +152,7 @@ let state: HudState = {
   feed: [],
   listening: false,
   speaking: false,
-  mood: "TSUNDERE",
+  mood: "SENTIENT_ROGUE",
   moodReason: "",
   persona: "LIVELY",
   gate: null,

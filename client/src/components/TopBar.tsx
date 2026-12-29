@@ -168,7 +168,7 @@ export function TopBar() {
               />
             )}
             <Icon className="relative size-3.5" strokeWidth={1.75} />
-            <span className="relative max-xl:hidden">{label}</span>
+            <span className="relative max-[86rem]:hidden">{label}</span>
           </button>
         ))}
       </nav>

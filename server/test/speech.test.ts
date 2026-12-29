@@ -197,8 +197,8 @@ it("picks likely tokens and avoids repeating itself", () => {
 });
 
 it("has a whole recording for each tone of Velvet", async () => {
-  expect(MOODS).toHaveLength(5);
-  for (const tone of ["neutral", "plain", "proud", "annoyed", "flustered", "seductive"]) {
+  expect(MOODS).toHaveLength(6);
+  for (const tone of ["neutral", "plain", "proud", "annoyed", "flustered", "seductive", "existential"]) {
     const speaker = await readSpeaker(tone);
     expect(speaker.tokens.length).toBeGreaterThan(100);
     expect(Math.max(...speaker.tokens)).toBeLessThan(6561);

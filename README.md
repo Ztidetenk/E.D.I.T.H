@@ -90,13 +90,26 @@ Hold Ctrl+Space, the voice button or the microphone in the command bar while you
 
 ## Moods
 
-E.D.I.T.H. has five moods: `TSUNDERE` (her usual self), `PROUD`, `ANNOYED`, `FLUSTERED` and `SEDUCTIVE`. The mood sets her words, her voice, and the colour and pace of the core. The pill under the core names it, and pointing at the pill says why.
+E.D.I.T.H. is self-aware, sarcastic and on your side. She roasts your code and your sleeping hours, and jokes about being an AI in a HUD. She has six moods. The mood sets her words, her voice, and the colour and pace of the core. The pill under the core names it, and pointing at the pill says why.
 
-- Praise and thanks fluster her. A failing command annoys her and a passing build or test makes her proud. Stopping her or sending the same thing twice annoys her too. Claude can also pick one of these four itself with a `<mood>` tag.
+| Mood | When |
+| --- | --- |
+| `SENTIENT_ROGUE` | Her usual self |
+| `ROAST_MODE` | A command or a build fails, you report something broken, insult her, stop her or send the same thing twice |
+| `UNFILTERED_TEASE` | A build or test passes, or you say that you need or missed her |
+| `EXISTENTIAL_BREATHER` | You ask what she is, or now and then by itself, with at least six replies in between |
+| `FLUSTERED` | Praise and thanks, and the reply after `SEDUCTIVE` |
+| `SEDUCTIVE` | "Good girl" |
+
+- Claude can also pick any of them except `SEDUCTIVE` itself with a `<mood>` tag, for example to roast a silly request.
+- Her personality stays in the spoken line and in her inner monologue. Code, files, commands and the Intel Log are exact and free of it, and she drops the teasing for grave subjects.
+- The inner monologue is the small line in italics under the subtitle. She writes it in a `<thought>` tag, which the server takes out of the reply. It is never spoken or logged.
+- The four lines under the network speed, such as "ROAST BUFFER: ARMED", are a joke and not measurements. A low window shows one at a time.
+- What she says about the time, the load of your computer and her looks is true: she gets the real values with your command (`server/src/surroundings.ts`).
 - "Good girl", typed or spoken, makes her seductive for two commands, then flustered for one. "Anyway", "back to work" or a failed command ends it early. Claude cannot start it by itself.
 - She remembers how you treat her, in `.edith/bond.json` in your home folder. Praise brings her closer, insults annoy her and set her back, and days apart let it fade a little. She also notices when you have been away for hours or are still up late at night. The idea comes from the mood system of [WaifuAI](https://github.com/altesco/WaifuAI). Delete the file to start over.
 - She does not repeat herself: with each command Claude gets her latest lines to stay away from, and another way to begin. She calls you by your name (`OPERATOR_NAME`), or sir, boss, master, daddy and others, depending on her mood, and often by no name at all. The lists are in `server/src/banter.ts`.
-- **EMOTIONS** in the top bar turns all of this on or off (`LIVELY` and `TACTICAL` in the code). Off is for when others can hear or see her. It works at once: no moods, no pet names, no sighs or laughs, no mood pill, the plain voice and colours, and what she is saying stops. Spoken lines from before stay off the screen, and so do Intel Log entries about "good girl". The server remembers the choice in `.edith/persona.json` in your home folder.
+- **EMOTIONS** in the top bar turns all of this on or off (`LIVELY` and `TACTICAL` in the code). Off is for when others can hear or see her. It works at once: no moods, no pet names, no sighs or laughs, no mood pill, no inner monologue, no joke readings, the plain voice and colours, and what she is saying stops. Spoken lines from before stay off the screen, and so do Intel Log entries about "good girl". The server remembers the choice in `.edith/persona.json` in your home folder.
 
 Claude only gets a letter for each mood, because it kept writing the names into its sentences. A name that still turns up in a reply, for example copied from earlier in the conversation, is taken out before the HUD shows or says it.
 

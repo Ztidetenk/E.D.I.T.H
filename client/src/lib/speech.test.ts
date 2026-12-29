@@ -29,8 +29,15 @@ test("pauses do not use up the sentences that may be spoken", () => {
 });
 
 test("mood tags never show, not even half of one", () => {
-  expect(stripHudTags("<mood>PROUD</mood><hud>Done.</hud>\nText")).toBe("Done.\nText");
-  for (const part of ["<mo", "<mood", "<mood>PRO", "<mood>PROUD</mo"]) expect(stripHudTags(part)).toBe("");
+  expect(stripHudTags("<mood>UNFILTERED_TEASE</mood><hud>Done.</hud>\nText")).toBe("Done.\nText");
+  for (const part of ["<mo", "<mood", "<mood>PRO", "<mood>UNFILTERED_TEASE</mo"]) expect(stripHudTags(part)).toBe("");
+});
+
+test("her inner monologue is neither logged nor spoken, not even half of it", () => {
+  const reply = "<mood>A</mood><hud>Done.</hud><thought>I'd miss him.</thought>\n\nText";
+  expect(stripHudTags(reply)).toBe("Done.\n\nText");
+  for (let i = reply.indexOf("</hud>") + 6; i < reply.indexOf("\n\n"); i++) expect(stripHudTags(reply.slice(0, i))).toBe("Done.");
+  expect(hudLine("<thought>I'd miss him.</thought>\nBarcelona lead.")).toBe("Barcelona lead.");
 });
 
 test("sounds are written the way a voice should say them", () => {

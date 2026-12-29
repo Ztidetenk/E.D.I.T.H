@@ -66,9 +66,10 @@ const EMBEDDING = 192;
  */
 const TONES: Record<Mood | "NONE", string> = {
   NONE: "neutral",
-  TSUNDERE: "plain",
-  PROUD: "proud",
-  ANNOYED: "annoyed",
+  SENTIENT_ROGUE: "plain",
+  UNFILTERED_TEASE: "proud",
+  ROAST_MODE: "annoyed",
+  EXISTENTIAL_BREATHER: "existential",
   FLUSTERED: "flustered",
   SEDUCTIVE: "seductive",
 };

@@ -62,7 +62,11 @@ export interface BrainPrompt {
   frame?: VisionFrame;
   /** Ids of files uploaded to /api/attachments, see attachments.ts. */
   attachments?: string[];
+  /** How she is on the screen now, so that she can joke about it. */
+  body?: Body;
 }
+export const BODIES = ["core", "avatar"] as const;
+export type Body = (typeof BODIES)[number];
 export interface VisionFrame {
   mediaType: "image/jpeg" | "image/png" | "image/webp";
   /** Base64, without the "data:...;base64," part. At most MAX_FRAME_LENGTH characters. */
@@ -115,7 +119,7 @@ export interface BrainSession {
   sessionId: string;
   model: string | null;
 }
-/** Raw text as it streams. It can contain <mood> tags and <hud>...</hud> blocks, possibly split between deltas. */
+/** Raw text as it streams. It can contain <mood> tags, <hud>...</hud> and <thought>...</thought> blocks, possibly split between deltas. */
 export interface BrainDelta {
   type: "brain.delta";
   requestId: string;
@@ -151,7 +155,9 @@ export interface BrainResult {
   hud: string | null;
   /** How to say it. Not set while the personality is off. */
   mood?: Mood;
-  /** The answer in Markdown, without the <mood> and <hud> blocks. */
+  /** Her inner monologue, for the HUD to show and never to speak. Not set while the personality is off. */
+  thought?: string;
+  /** The answer in Markdown, without the <mood>, <hud> and <thought> blocks. */
   text: string;
   /** Tool calls that were refused because nobody could approve them. */
   denied: { name: string; target: string }[];
@@ -186,6 +192,12 @@ export interface BrainHud {
   /** How to say it. Not set while the personality is off. */
   mood?: Mood;
 }
+/** Her inner monologue arrived, after the <hud> block it belongs to. Shown, never spoken. */
+export interface BrainThought {
+  type: "brain.thought";
+  requestId: string;
+  thought: string;
+}
 /** Where the time of a finished run went, as one line to read or send to someone. */
 export interface BrainTiming {
   type: "brain.timing";
@@ -194,6 +206,7 @@ export interface BrainTiming {
 }
 export type BrainEvent =
   | BrainHud
+  | BrainThought
   | BrainTiming
   | BrainStart
   | BrainRoute

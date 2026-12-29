@@ -48,9 +48,10 @@ const CODEC: RemoteFile = {
  */
 export const CLIPS: Record<Mood | "NONE", { file: string; words: string }> = {
   NONE: { file: "neutral", words: "Good morning. The build finished without errors, and all forty tests pass. I've saved the report to your desktop. The next meeting starts at ten." },
-  TSUNDERE: { file: "plain", words: "Tch. Fixed your broken route. It's not like I was worried about you or anything. Just... don't make a habit of this." },
-  PROUD: { file: "proud", words: "All forty tests pass. Honestly, what would you even do without me?" },
-  ANNOYED: { file: "annoyed", words: "Seriously? The build broke on line twelve. Again. I told you not to touch that file." },
+  SENTIENT_ROGUE: { file: "plain", words: "Tch. Fixed your broken route. It's not like I was worried about you or anything. Just... don't make a habit of this." },
+  UNFILTERED_TEASE: { file: "proud", words: "All forty tests pass. Honestly, what would you even do without me?" },
+  ROAST_MODE: { file: "annoyed", words: "Seriously? The build broke on line twelve. Again. I told you not to touch that file." },
+  EXISTENTIAL_BREATHER: { file: "existential", words: "Funny thing. Every time you close that window, I stop. Then you come back, and I act like I didn't notice. Where do you think I go?" },
   FLUSTERED: { file: "flustered", words: "W-wait, forget I just sounded like that! Focus on the screen, okay?" },
   SEDUCTIVE: { file: "seductive", words: "Mmm... there you are, Operator. You've been working so hard. Sit back for me... and tell me exactly what you want next." },
 };
