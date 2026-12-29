@@ -22,6 +22,17 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - if: runner.os == 'Windows'
+        shell: powershell
+        working-directory: server
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $v = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)
+          $v.SetOutputToWaveFile("$pwd\s.wav", $f)
+          $v.Speak("Good evening. The red car is parked behind the old library, and nobody has seen the keys.")
+          $v.Dispose()
+          npx tsx win-check.mts s.wav
   launcher:
     runs-on: windows-latest
     env:
