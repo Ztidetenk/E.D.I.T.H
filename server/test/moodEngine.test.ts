@@ -2,8 +2,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
-import type { MoodMessage } from "@edith/shared/mood";
+import { lastMood, type MoodMessage, stripMood } from "@edith/shared/mood";
 import type { BrainEvent } from "@edith/shared/protocol";
+import { systemPrompt } from "../src/edithBrain.ts";
 import { MoodEngine } from "../src/moodEngine.ts";
 import { StreamReader } from "../src/streamReader.ts";
 
@@ -124,4 +125,15 @@ test("reads mood tags split between deltas, before the spoken line, and keeps th
   expect(read("ed.</hud>")).toEqual([{ type: "brain.hud", requestId: "r1", hud: "Fixed." }]);
   reader.read(JSON.stringify({ type: "result", subtype: "success", result: "<mood>PROUD</mood><hud>Fixed.</hud>\n\n```ts\nok\n```" }));
   expect(reader.result!.event).toMatchObject({ hud: "Fixed.", text: "```ts\nok\n```" });
+});
+
+test("Claude never reads the name of her usual mood, and the operator never hears it", () => {
+  const { engine } = setUp();
+  expect(engine.begin("how do you feel")).toContain("SHARP");
+  expect(engine.begin("how do you feel again")).not.toMatch(/tsundere/i);
+  expect(systemPrompt("Operator")).not.toMatch(/tsundere/i);
+  expect([lastMood("<mood>SHARP</mood>"), lastMood("<mood>TSUNDERE</mood>"), lastMood("<mood>sharp<hud>Hi")]).toEqual(Array(3).fill("TSUNDERE"));
+  expect(stripMood("<mood>SHARP</mood><hud>My mood is TSUNDERE, and I haven't changed.</hud>")).toBe("<hud>My mood is prickly, and I haven't changed.</hud>");
+  // Half a tag must stay whole until the rest arrives, and code stays exact.
+  for (const text of ["<mood>TSUNDERE", 'mood === "TSUNDERE"', "`TSUNDERE`"]) expect(stripMood(text)).toBe(text);
 });

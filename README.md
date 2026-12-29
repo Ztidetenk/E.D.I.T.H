@@ -92,6 +92,8 @@ E.D.I.T.H. has five moods: `TSUNDERE` (her usual self), `PROUD`, `ANNOYED`, `FLU
 - "Good girl", typed or spoken, makes her seductive for two commands, then flustered for one. "Anyway", "back to work" or a failed command ends it early. Claude cannot start it by itself.
 - **PERSONA** in the top bar switches between `LIVELY` and `TACTICAL`. Tactical is serious at once: no moods, the plain voice and colours, and what she is saying stops. Spoken lines from before stay off the screen, and so do Intel Log entries about "good girl". The server remembers the choice in `.edith/persona.json` in your home folder.
 
+Claude knows her usual self only as `SHARP`, because it kept saying "tsundere" aloud. If the name still turns up in a reply, the HUD shows and says "prickly" instead.
+
 The rules are in `server/src/moodEngine.ts`. The mood is sent as a note in front of your command, because the processes that are kept ready have started before it is known. Colours and pace are in `client/src/lib/mood.ts`. The browser's voices use the rate and pitch in `client/src/voice/speech.ts`. The natural voices use `DELIVERY` in `server/src/speech/kokoro.ts`: the model has no pitch setting, so the audio plays slightly faster or slower instead, in smaller steps.
 
 ## Smooth motion

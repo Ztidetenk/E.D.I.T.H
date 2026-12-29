@@ -24,13 +24,29 @@ export interface PersonaSet {
 
 export const GOOD_GIRL = /\b(good\s+girl|such\s+a\s+good\s+girl|my\s+good\s+girl|whose\s+good\s+girl)\b/i;
 
-const MOOD_TAG = new RegExp(`<mood>\\s*(${MOODS.join("|")})\\s*</mood>[ \\t]*`, "gi");
+/**
+ * What Claude calls each mood. It never gets to read "TSUNDERE", because it kept telling the operator that
+ * that was its mood. Conversations from before this change still hold the old name, so both are understood.
+ */
+export const TAG_NAMES: Record<Mood, string> = {
+  TSUNDERE: "SHARP",
+  PROUD: "PROUD",
+  ANNOYED: "ANNOYED",
+  FLUSTERED: "FLUSTERED",
+  SEDUCTIVE: "SEDUCTIVE",
+};
+
+const MOOD_TAG = new RegExp(`<mood>\\s*(${MOODS.join("|")}|${TAG_NAMES.TSUNDERE})\\s*(?:</mood>[ \\t]*|(?=<hud>))`, "gi");
+/** The bare mood name in a sentence. Quoted or in backticks it is code, so it stays. */
+const LEAKED_NAME = /(?<![\w"'`]|<mood>\s*)TSUNDERE(?![\w"'`])/g;
 
 /** The last whole mood tag in a text, or null. */
 export function lastMood(text: string): Mood | null {
-  return ([...text.matchAll(MOOD_TAG)].at(-1)?.[1]?.toUpperCase() as Mood | undefined) ?? null;
+  const name = [...text.matchAll(MOOD_TAG)].at(-1)?.[1]?.toUpperCase();
+  return MOODS.find((mood) => mood === name || TAG_NAMES[mood] === name) ?? null;
 }
 
+/** The text without mood tags, and without the mood name that the operator does not want to hear. */
 export function stripMood(text: string): string {
-  return text.replace(MOOD_TAG, "");
+  return text.replace(MOOD_TAG, "").replace(LEAKED_NAME, "prickly");
 }

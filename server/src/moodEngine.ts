@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { GOOD_GIRL, isPersona, type Mood, type MoodMessage, type Persona } from "@edith/shared/mood";
+import { GOOD_GIRL, isPersona, type Mood, type MoodMessage, type Persona, TAG_NAMES } from "@edith/shared/mood";
 import type { BrainEvent } from "@edith/shared/protocol";
 
 /** How many commands SEDUCTIVE lasts, counting the one that set it off. */
@@ -150,7 +150,7 @@ export class MoodEngine {
           ? ""
           : " Switch to PROUD, ANNOYED or FLUSTERED if what happens calls for it, and tag that one.";
     const manner = this.#embarrassed ? AFTERGLOW : MANNER[this.#mood];
-    return `[Mood for this reply: ${this.#mood}, because: ${this.#reason}. ${manner}${more}]`;
+    return `[Mood for this reply: ${TAG_NAMES[this.#mood]}, because: ${this.#reason}. ${manner}${more}]`;
   }
 
   /** Claude tagged its own mood. */
