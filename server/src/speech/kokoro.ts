@@ -43,10 +43,6 @@ export const DELIVERY: Record<Mood, { rate: number; pitch: number }> = {
 };
 const PLAIN = { rate: 1, pitch: 1 };
 
-/** Velvet for SEDUCTIVE: the same two presets, mostly the breathy one. Picked by ear. */
-const SOFT_VELVET = "velvet, softer";
-const SOFT_MIX = { af_bella: 0.15, af_nicole: 0.85 };
-
 export interface Synthesizer {
   /** Returns a WAV file. */
   say(text: string, voice: NaturalVoiceId, mood?: Mood): Promise<Uint8Array>;
@@ -68,8 +64,7 @@ export const loadKokoro: LoadSynthesizer = async (cacheDir, onPercent) => {
 
   const presets = path.join(path.dirname(fileURLToPath(import.meta.resolve("kokoro-js"))), "../voices");
   const styles = new Map<string, Float32Array>();
-  const mixes = Object.entries(RECIPES).map(([id, { mix }]) => [id, mix] as const);
-  for (const [id, mix] of [...mixes, [SOFT_VELVET, SOFT_MIX] as const]) {
+  for (const [id, { mix }] of Object.entries(RECIPES)) {
     let sum: Float32Array | null = null;
     for (const [preset, weight] of Object.entries(mix)) {
       const values = new Float32Array(new Uint8Array(await readFile(path.join(presets, `${preset}.bin`))).buffer);
@@ -99,7 +94,7 @@ export const loadKokoro: LoadSynthesizer = async (cacheDir, onPercent) => {
   return {
     // SpeechService calls this for one sentence at a time, so `current` cannot change halfway.
     async say(text, voice, mood) {
-      current = voice === "velvet" && mood === "SEDUCTIVE" ? SOFT_VELVET : voice;
+      current = voice;
       const { rate, pitch } = mood ? DELIVERY[mood] : PLAIN;
       const { mix, speed } = RECIPES[voice];
       const accent = Object.keys(mix)[0] as "af_heart";
