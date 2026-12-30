@@ -1,7 +1,8 @@
 import { motion } from "motion/react";
-import { Contrast, Crosshair, Gauge, Globe2, MonitorUp, ScanFace, Waves } from "lucide-react";
+import { Briefcase, Contrast, Crosshair, Gauge, Globe2, MonitorUp, ScanFace, Sparkles, Waves } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
 import Counter from "@/components/reactbits/Counter";
+import { setPersona } from "../lib/link";
 import { flip, glassOpacity, pillOf, setHud, setOpacity, useHud, type Mode, type Pill } from "../lib/store";
 import { AllowedControl } from "../gate";
 import { Decrypt, Popover } from "./ui";
@@ -98,6 +99,26 @@ function GlassControl() {
   );
 }
 
+/** One press puts her in serious mode, for when somebody else can see the screen. */
+function PersonaToggle() {
+  const lively = useHud((s) => s.persona === "LIVELY");
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={lively}
+      aria-label="Emotions"
+      title={lively ? "Her moods, teasing and pet names are on. Click to turn them off, for example around other people." : "Neutral words, voice and colours, safe around other people. Click to bring her emotions back."}
+      onClick={() => setPersona(lively ? "TACTICAL" : "LIVELY")}
+      className="btn min-h-0! gap-2! rounded-md! px-2.5! py-1! font-data text-[0.625rem]! tracking-[0.14em] max-2xl:gap-1! max-2xl:px-2! max-2xl:tracking-[0.04em]"
+    >
+      {lively ? <Sparkles className="size-3 text-ice-soft max-2xl:hidden" /> : <Briefcase className="size-3 text-slate-400 max-2xl:hidden" />}
+      <span className="text-slate-500">EMOTIONS:</span>
+      <Decrypt text={lively ? "ON" : "OFF"} />
+    </button>
+  );
+}
+
 export function TopBar() {
   const pill = useHud(pillOf);
   const mode = useHud((s) => s.mode);
@@ -120,6 +141,7 @@ export function TopBar() {
             <Decrypt text={pill} />
           </span>
         </div>
+        <PersonaToggle />
       </div>
 
       <nav
@@ -146,7 +168,7 @@ export function TopBar() {
               />
             )}
             <Icon className="relative size-3.5" strokeWidth={1.75} />
-            <span className="relative max-xl:hidden">{label}</span>
+            <span className="relative max-[86rem]:hidden">{label}</span>
           </button>
         ))}
       </nav>

@@ -1,5 +1,6 @@
 import { TIERS } from "@edith/shared/routing";
 import { useHud } from "../lib/store";
+import { Quirks } from "./Quirks";
 
 const W = 100;
 const H = 30;
@@ -95,6 +96,7 @@ export function SystemPanel() {
           {rate(t?.netUp)}
         </span>
       </p>
+      <Quirks />
     </div>
   );
 }

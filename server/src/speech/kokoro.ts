@@ -1,23 +1,14 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { NaturalVoiceId } from "@edith/shared/speech";
+import type { Mood } from "@edith/shared/mood";
+import { type NaturalVoiceId, speakable, withoutSounds } from "@edith/shared/speech";
+import { type LoadSynthesizer, shortenPauses, trimSilence } from "./synthesizer.ts";
 
 const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
 const STYLE_SIZE = 256;
 const MAX_STYLE = 509;
 const RATE = 24_000;
-/** Quieter than any part of a word. */
-const SILENCE = 0.004;
-
-/** The model adds about 0.4 s of silence before the first word and 0.7 s after the last one. */
-export function trimSilence(audio: Float32Array, endsSentence: boolean): Float32Array {
-  const first = audio.findIndex((v) => Math.abs(v) > SILENCE);
-  if (first === -1) return audio;
-  const last = audio.findLastIndex((v) => Math.abs(v) > SILENCE);
-  const pause = endsSentence ? 0.3 : 0.12;
-  return audio.slice(Math.max(0, first - 0.04 * RATE), Math.min(audio.length, last + pause * RATE));
-}
 
 /** Each voice is one Kokoro preset or a weighted mix of them. Kokoro and its presets are Apache 2.0. */
 export const RECIPES: Record<NaturalVoiceId, { mix: Record<string, number>; speed: number }> = {
@@ -28,11 +19,20 @@ export const RECIPES: Record<NaturalVoiceId, { mix: Record<string, number>; spee
   emma: { mix: { bf_emma: 1 }, speed: 0.92 },
 };
 
-export interface Synthesizer {
-  /** Returns a WAV file. */
-  say(text: string, voice: NaturalVoiceId): Promise<Uint8Array>;
-}
-export type LoadSynthesizer = (cacheDir: string, onPercent: (percent: number) => void) => Promise<Synthesizer>;
+/**
+ * `rate` multiplies the voice's own speed. The model has no pitch setting, so `pitch` plays the audio
+ * faster or slower and the model speaks slower or faster to make up for it. That moves the whole voice,
+ * so these steps are smaller than the ones for the browser's voices.
+ */
+export const DELIVERY: Record<Mood, { rate: number; pitch: number }> = {
+  SENTIENT_ROGUE: { rate: 1.06, pitch: 1.025 },
+  UNFILTERED_TEASE: { rate: 1.02, pitch: 1.04 },
+  ROAST_MODE: { rate: 1.14, pitch: 1 },
+  EXISTENTIAL_BREATHER: { rate: 0.93, pitch: 0.985 },
+  FLUSTERED: { rate: 1.16, pitch: 1.06 },
+  SEDUCTIVE: { rate: 0.82, pitch: 0.95 },
+};
+const PLAIN = { rate: 1, pitch: 1 };
 
 /** Loads the model, downloading it into `cacheDir` first if it is not there. */
 export const loadKokoro: LoadSynthesizer = async (cacheDir, onPercent) => {
@@ -48,8 +48,8 @@ export const loadKokoro: LoadSynthesizer = async (cacheDir, onPercent) => {
   });
 
   const presets = path.join(path.dirname(fileURLToPath(import.meta.resolve("kokoro-js"))), "../voices");
-  const styles = new Map<NaturalVoiceId, Float32Array>();
-  for (const [id, { mix }] of Object.entries(RECIPES) as [NaturalVoiceId, (typeof RECIPES)[NaturalVoiceId]][]) {
+  const styles = new Map<string, Float32Array>();
+  for (const [id, { mix }] of Object.entries(RECIPES)) {
     let sum: Float32Array | null = null;
     for (const [preset, weight] of Object.entries(mix)) {
       const values = new Float32Array(new Uint8Array(await readFile(path.join(presets, `${preset}.bin`))).buffer);
@@ -60,7 +60,7 @@ export const loadKokoro: LoadSynthesizer = async (cacheDir, onPercent) => {
   }
 
   // kokoro-js only knows its own presets. It turns text into tokens, and then this uses the mixed style.
-  let current: NaturalVoiceId = "velvet";
+  let current = "velvet";
   const original = tts.generate_from_ids.bind(tts);
   type AudioClass = new (audio: Float32Array, rate: number) => Awaited<ReturnType<typeof original>>;
   const { constructor: RawAudio } = await original(tts.tokenizer("a", { truncation: true }).input_ids, { voice: "af_heart" });
@@ -78,12 +78,14 @@ export const loadKokoro: LoadSynthesizer = async (cacheDir, onPercent) => {
 
   return {
     // SpeechService calls this for one sentence at a time, so `current` cannot change halfway.
-    async say(text, voice) {
+    async say(line, voice, mood) {
+      const text = speakable(withoutSounds(line));
       current = voice;
+      const { rate, pitch } = mood ? DELIVERY[mood] : PLAIN;
       const { mix, speed } = RECIPES[voice];
       const accent = Object.keys(mix)[0] as "af_heart";
-      const spoken = await tts.generate(text, { voice: accent, speed });
-      return new Uint8Array(new (RawAudio as AudioClass)(trimSilence(spoken.audio, /[.!?]["')]*\s*$/.test(text)), RATE).toWav());
+      const spoken = await tts.generate(text, { voice: accent, speed: (speed * rate) / pitch });
+      return new Uint8Array(new (RawAudio as AudioClass)(shortenPauses(trimSilence(spoken.audio, /[.!?]["')]*\s*$/.test(text)), mood), Math.round(RATE * pitch)).toWav());
     },
   };
 };

@@ -6,9 +6,16 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { NATURAL_VOICES, type SpeechStatus } from "@edith/shared/speech";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { download } from "../src/speech/download.ts";
+import { CLIPS, qwenText, readClip } from "../src/speech/qwen.ts";
+import { MOODS } from "@edith/shared/mood";
+import { NATURAL_VOICES, type SpeechStatus, tidySounds, withoutSounds } from "@edith/shared/speech";
+import { readSpeaker, sample, script } from "../src/speech/chatterbox.ts";
 import { engineLoader } from "../src/speech/engineProcess.ts";
-import { type LoadSynthesizer, RECIPES, trimSilence } from "../src/speech/kokoro.ts";
+import { RECIPES } from "../src/speech/kokoro.ts";
+import { type LoadSynthesizer, level, shortenPauses, toWav, trimSilence } from "../src/speech/synthesizer.ts";
 import { SpeechService } from "../src/speech/speechService.ts";
 
 let dir: string;
@@ -113,7 +120,7 @@ it("skips a sentence that was cancelled before its turn", async () => {
 });
 
 it("runs the engine in its own process, and starts a new one after a crash", async () => {
-  const engine = engineLoader(fileURLToPath(new URL("./fixtures/fake-engine.js", import.meta.url)));
+  const engine = engineLoader("kokoro", fileURLToPath(new URL("./fixtures/fake-engine.js", import.meta.url)));
   try {
     const voice = await engine.load(dir, () => {});
     const say = async (text: string) => new TextDecoder().decode(await voice.say(text, "velvet"));
@@ -145,4 +152,108 @@ it("cuts the silence around the words and keeps a short pause", () => {
   expect(seconds(true)).toBeCloseTo(1.34, 2);
   expect(seconds(false)).toBeCloseTo(1.16, 2);
   expect(trimSilence(new Float32Array(10), true)).toHaveLength(10);
+});
+
+it("goes on without the graphics card after it brought the engine down", async () => {
+  const engine = engineLoader("chatterbox", fileURLToPath(new URL("./fixtures/fake-engine.js", import.meta.url)));
+  try {
+    expect((await engine.load(dir, () => {})).note).toBe("processor");
+  } finally {
+    engine.stop();
+  }
+}, 20_000);
+
+it("keeps the finished files of a broken download when the loader can go on from them", async () => {
+  let tries = 0;
+  const load: LoadSynthesizer = async (cache) => {
+    if (tries++) expect(existsSync(path.join(cache, "whole"))).toBe(true);
+    writeFileSync(path.join(cache, "whole"), "");
+    if (tries === 1) throw new Error("offline");
+    return { note: "graphics card, 5.0x", say: async () => new Uint8Array() };
+  };
+  const speech = new SpeechService(path.join(dir, "voice"), load, () => {}, true);
+  await speech.download();
+  expect(speech.installed).toBe(false);
+  await speech.download();
+  expect(speech.status).toEqual({ state: "ready", note: "graphics card, 5.0x" });
+});
+
+it("turns stage directions into the sounds the model knows, and hides those", () => {
+  expect(tidySounds("*sighs* Fine. [Laughs softly] (giggling) [chuckle] [smirks] Done.")).toBe("[sigh] Fine. [laugh] [chuckle] [chuckle]  Done.");
+  expect(tidySounds("That's *really* it (see the notes), or [this](https://x.y).")).toBe("That's *really* it (see the notes), or [this](https://x.y).");
+  expect(withoutSounds("[sigh] Fine. It works [laugh]. Again? [gasp]")).toBe("Fine. It works. Again?");
+});
+
+it("writes a line the way the acting model reads it best", () => {
+  expect(script("[sigh] tch\u2026 it\u2019s fine \u2014 really")).toBe("[sigh] Ugh... it's fine, really.");
+  expect(script("Again?")).toBe("Again?");
+});
+
+it("picks likely tokens and avoids repeating itself", () => {
+  const logits = new Float32Array([0, 5, 4.9, -20]);
+  expect(sample(logits, new Set(), () => 0)).toBe(1);
+  expect(sample(logits, new Set([1]), () => 0)).toBe(2);
+  expect(sample(logits, new Set(), () => 0.9999)).not.toBe(3);
+});
+
+it("has a whole recording for each tone of Velvet", async () => {
+  expect(MOODS).toHaveLength(6);
+  for (const tone of ["neutral", "plain", "proud", "annoyed", "flustered", "seductive", "existential"]) {
+    const speaker = await readSpeaker(tone);
+    expect(speaker.tokens.length).toBeGreaterThan(100);
+    expect(Math.max(...speaker.tokens)).toBeLessThan(6561);
+    expect([speaker.features, speaker.mel, speaker.embedding].every((part) => part.every(Number.isFinite))).toBe(true);
+  }
+});
+
+it("cuts long pauses down for the mood and leaves the words and short ones alone", () => {
+  const sound = (seconds: number) => Array.from({ length: seconds * 24_000 }, (_, i) => 0.3 * Math.sin(i / 7));
+  const hush = (seconds: number) => Array.from({ length: seconds * 24_000 }, (_, i) => 0.001 * Math.sin(i));
+  const line = Float32Array.from([...sound(1), ...hush(0.3), ...sound(1), ...hush(1.2), ...sound(1)]);
+  const seconds = (audio: Float32Array) => audio.length / 24_000;
+  expect(seconds(shortenPauses(line))).toBeCloseTo(3.7, 1);
+  expect(seconds(shortenPauses(line, "SEDUCTIVE"))).toBeCloseTo(3.9, 1);
+  const loud = (audio: Float32Array) => audio.filter((v) => Math.abs(v) > 0.01).length;
+  expect(loud(shortenPauses(line))).toBe(loud(line));
+  expect(shortenPauses(line.slice(0, 48_000))).toHaveLength(48_000);
+  expect(shortenPauses(new Float32Array(10))).toHaveLength(10);
+});
+
+it("writes a WAV file at an even loudness", () => {
+  const quiet = Float32Array.from({ length: 2400 }, (_, i) => 0.03 * Math.sin(i / 5));
+  const loud = level(quiet);
+  expect(Math.max(...loud)).toBeCloseTo(0.18, 1);
+  const wav = Buffer.from(toWav(loud, 24_000));
+  expect([wav.toString("latin1", 0, 4), wav.readUInt32LE(24), wav.length]).toEqual(["RIFF", 24_000, 44 + 4800]);
+});
+
+it("only keeps downloads that are what they should be, and goes on after a broken one", async () => {
+  const asked: string[] = [];
+  const server = createServer((req, res) => {
+    asked.push(req.url!);
+    res.end("hello");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const file = (name: string, sha256?: string) => ({ name, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/${name}`, size: 5, sha256 });
+  try {
+    const percents: number[] = [];
+    await expect(download(dir, [file("good"), file("bad", "0".repeat(64))], () => {})).rejects.toThrow("not the file");
+    expect([existsSync(path.join(dir, "good")), existsSync(path.join(dir, "bad"))]).toEqual([true, false]);
+    await download(dir, [file("good"), file("bad", "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")], (p) => percents.push(p));
+    expect(asked).toEqual(["/good", "/bad", "/bad"]);
+    expect(percents.at(-1)).toBe(100);
+  } finally {
+    server.close();
+  }
+});
+
+it("has a clip of Velvet for each mood and one without, and writes sounds out for Qwen", async () => {
+  expect(Object.keys(CLIPS).sort()).toEqual([...MOODS, "NONE"].sort());
+  for (const { file, words } of Object.values(CLIPS)) {
+    const wav = await readClip(file);
+    expect([wav.toString("latin1", 0, 4), wav.readUInt32LE(24)]).toEqual(["RIFF", 24_000]);
+    // Clip and words must belong together: nobody speaks faster than this.
+    expect(words.length / ((wav.length - 44) / 48_000)).toBeLessThan(20);
+  }
+  expect(qwenText("[sigh] Fine, sir. [smile] Done.")).toBe("Haah... Fine, sir. Done.");
 });

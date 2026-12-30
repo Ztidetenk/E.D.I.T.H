@@ -29,6 +29,7 @@ if (args[0] === "--version") {
   // A spare that was never used.
   if (!input) process.exit();
   const prompt = JSON.parse(input).message.content;
+  const asked = prompt.replace(/^\[(?:Mood|Persona) [\s\S]*?\]\n\n/, "");
   if (process.env.FAKE_CLAUDE_LOG) {
     appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, prompt, env: process.env }) + "\n");
   }
@@ -53,7 +54,9 @@ if (args[0] === "--version") {
     print({ type: "user", parent_tool_use_id: null, message: { content: [{ type: "tool_result", tool_use_id: "t1" }] } });
     delta("<hud>Scan ");
     delta("complete.</hud>\n");
-    delta(`You said ${prompt}`);
-    print({ type: "result", subtype: "success", is_error: false, session_id, duration_ms: 5, result: `<hud>Scan complete.</hud>\nYou said ${prompt}` });
+    const thought = asked === "muse" ? "<thought>He'd be lost.</thought>\n" : "";
+    if (thought) delta(thought);
+    delta(`You said ${asked}`);
+    print({ type: "result", subtype: "success", is_error: false, session_id, duration_ms: 5, result: `<hud>Scan complete.</hud>\n${thought}You said ${asked}` });
   }
 }
