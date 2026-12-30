@@ -205,7 +205,17 @@ export function Menu({
 }
 
 /** An icon button that opens a small panel under it. A click elsewhere or Esc closes it. */
-export function Popover({ label, icon: Icon, className, children }: { label: string; icon: LucideIcon; className: string; children: ReactNode }) {
+export function Popover({
+  label,
+  icon: Icon,
+  className,
+  children,
+}: {
+  label: string;
+  icon: LucideIcon;
+  className: string;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {

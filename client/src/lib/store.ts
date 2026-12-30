@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import type { AllowedAction } from "@edith/shared/gate";
+import type { AllowedAction, AskLevel } from "@edith/shared/gate";
+import type { Mood, Persona } from "@edith/shared/mood";
 import type { LinkStatus } from "@edith/shared/protocol";
 import type { BrainRoute } from "@edith/shared/protocol";
 import { isTier, type Tier } from "@edith/shared/routing";
@@ -9,12 +10,20 @@ export type Mode = "orbital" | "ar" | "screen";
 export type Drawer = "intel" | "terminal" | null;
 export type LinkState = "connecting" | "open" | "closed";
 
+/** The characters that come with the HUD, and the operator's own file. */
+export const CHARACTERS = ["ice", "midnight", "ember", "own"] as const;
+export type Character = (typeof CHARACTERS)[number];
+
 export interface Exchange {
   id: string;
   prompt: string;
   text: string;
   /** The spoken line, once the server has separated it from the reply. */
   hud: string | null;
+  /** The mood of that line. */
+  mood?: Mood;
+  /** Whether the reply was written with her personality on. Not set for protocols. */
+  persona?: Persona;
   status: "running" | "done" | "error" | "cancelled";
   error?: string;
   /** Tool calls that did not run, because the operator said no or nobody answered. */
@@ -58,10 +67,16 @@ export interface HudState {
   listening: boolean;
   /** True while E.D.I.T.H. talks. Set by the voice module. */
   speaking: boolean;
+  mood: Mood;
+  /** Why she is in that mood. */
+  moodReason: string;
+  persona: Persona;
   /** Set to an action's name to lock the core crimson. */
   gate: string | null;
   /** What the operator allowed from now on. Empty until the server sends the list. */
   allowed: AllowedAction[];
+  /** When E.D.I.T.H. asks. null until the server says so. */
+  ask: AskLevel | null;
   /** The model tier picked by hand. null lets the server choose for each command. */
   pick: Tier | null;
   /** In automatic routing, lets Haiku decide when the wording is unclear. */
@@ -76,6 +91,12 @@ export interface HudState {
   cursor: boolean;
   /** Shows the measured frame rate. */
   fps: boolean;
+  /** Shows a character in place of the particle core. */
+  avatar: boolean;
+  /** Shows all of her, down to her shoes, and not her upper half only. */
+  whole: boolean;
+  /** Which character. */
+  character: Character;
 }
 
 const SAMPLES = 60;
@@ -125,8 +146,12 @@ let state: HudState = {
   feed: [],
   listening: false,
   speaking: false,
+  mood: "SENTIENT_ROGUE",
+  moodReason: "",
+  persona: "LIVELY",
   gate: null,
   allowed: [],
+  ask: null,
   pick: isTier(savedPick) ? savedPick : null,
   classify: saved("edith.classify") === "on",
   route: null,
@@ -134,6 +159,9 @@ let state: HudState = {
   lowMotion: (saved("edith.lowMotion") ?? (prefersStill ? "on" : "off")) === "on",
   cursor: saved("edith.cursor") !== "off",
   fps: saved("edith.fps") === "on",
+  avatar: saved("edith.avatar") === "on",
+  whole: saved("edith.whole") === "on",
+  character: CHARACTERS.find((c) => c === saved("edith.character")) ?? "ice",
 };
 
 const listeners = new Set<() => void>();
@@ -156,6 +184,8 @@ export const reticle = {
   level: 0,
   /** Loudness of E.D.I.T.H.'s own voice, 0 to 1. Written while it speaks. */
   voice: 0,
+  /** How bright that voice sounds, 0 for a round "oo" to 1 for an "s". Shapes the avatar's mouth. */
+  tone: 0.4,
   /** Kicked to 1 by each stream event, then decays in the scene. */
   pulse: 0,
 };
@@ -194,10 +224,15 @@ export function setPick(pick: Tier | null) {
 }
 
 /** Turns one of the operator's saved switches over. */
-export function flip(field: "classify" | "lowMotion" | "cursor" | "fps") {
+export function flip(field: "classify" | "lowMotion" | "cursor" | "fps" | "avatar" | "whole") {
   const on = !state[field];
   setHud({ [field]: on });
   save(`edith.${field}`, on ? "on" : "off");
+}
+
+export function setCharacter(character: Character) {
+  setHud({ character });
+  save("edith.character", character);
 }
 
 /** Fill the command bar from outside, for example from voice. */
