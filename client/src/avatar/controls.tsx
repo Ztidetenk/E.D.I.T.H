@@ -1,8 +1,10 @@
 import { Atom, Upload, UserRound } from "lucide-react";
 import { useRef } from "react";
-import { Menu } from "../components/ui";
+import { Menu, Switch } from "../components/ui";
 import { CHARACTERS, flip, setCharacter, useHud, type Character } from "../lib/store";
+import { MENU } from "./body";
 import { keepOwnFile, LOOKS, useAvatarState } from "./files";
+import { stage } from "./stage";
 
 const FORMS = [
   { avatar: false, label: "CORE", icon: Atom, title: "Show the particle core" },
@@ -37,6 +39,7 @@ export function FormSwitch() {
 export function CharacterMenu() {
   const avatar = useHud((s) => s.avatar);
   const character = useHud((s) => s.character);
+  const whole = useHud((s) => s.whole);
   const { loading, error, own } = useAvatarState();
   const input = useRef<HTMLInputElement>(null);
   const pick = (value: string) => {
@@ -67,9 +70,14 @@ export function CharacterMenu() {
         width="17rem"
         className="btn min-h-0! rounded-2xl! px-3! py-1! font-data text-[0.625rem]! tracking-[0.14em]"
         footer={
-          <button type="button" className="flex w-full items-center gap-2 py-1.5 text-xs text-slate-400 hover:text-optic" onClick={() => input.current!.click()}>
-            <Upload className="size-3.5" aria-hidden /> Load a VRM file
-          </button>
+          <>
+            <button type="button" className="flex w-full items-center gap-2 py-1.5 text-xs text-slate-400 hover:text-optic" onClick={() => input.current!.click()}>
+              <Upload className="size-3.5" aria-hidden /> Load a VRM file
+            </button>
+            <Switch on={whole} onChange={() => flip("whole")}>
+              Whole body in view
+            </Switch>
+          </>
         }
       >
         {loading ? "LOADING" : (LOOKS.find((l) => l.value === character)?.label ?? "My model").toUpperCase()}
@@ -80,5 +88,25 @@ export function CharacterMenu() {
         </p>
       )}
     </div>
+  );
+}
+
+/** Everything that she can do when asked. Typing or saying "dance" does the same. */
+export function MovesMenu() {
+  const avatar = useHud((s) => s.avatar);
+  const still = useHud((s) => s.lowMotion);
+  // She stands still in low motion.
+  if (!avatar || still) return null;
+  return (
+    <Menu
+      label="Moves"
+      value=""
+      options={MENU}
+      onPick={(value) => (stage.ask = MENU.find((m) => m.value === value)!.value)}
+      width="11rem"
+      className="btn pointer-events-auto min-h-0! rounded-2xl! px-3! py-1! font-data text-[0.625rem]! tracking-[0.14em]"
+    >
+      MOVES
+    </Menu>
   );
 }

@@ -1,2 +1,2 @@
-export { CharacterMenu, FormSwitch } from "./controls";
+export { CharacterMenu, FormSwitch, MovesMenu } from "./controls";
 export { Presence } from "./Presence";

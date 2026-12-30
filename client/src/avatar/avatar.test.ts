@@ -1,6 +1,7 @@
 import { MOODS } from "@edith/shared/mood";
 import { describe, expect, it } from "vitest";
 import { glitchOf, lidsAt, mouthFor, Moves, PLAIN, STANCE, stanceOf } from "./acting";
+import { askedMove, BODY, MENU } from "./body";
 import { vrmProblem } from "./files";
 
 const glb = (json: string, magic = 0x46546c67) => {
@@ -40,7 +41,7 @@ it("stands neutral in TACTICAL, and with the operator's own model instead of fli
 describe("her moves", () => {
   /** The strongest that each move got while she waited or spoke for some seconds. */
   const watch = (stance: typeof PLAIN, seconds: number, voice: (t: number) => number, moves = new Moves()) => {
-    const most = { wink: 0, grin: 0, chin: 0, tilt: 0 };
+    const most = { ...moves.now };
     for (let t = 0; t < seconds; t += 1 / 60) {
       moves.step(1 / 60, voice(t), stance);
       for (const move of Object.keys(most) as (keyof typeof most)[]) most[move] = Math.max(most[move], moves.now[move]);
@@ -49,10 +50,13 @@ describe("her moves", () => {
   };
   it("shows all of them in time, and always goes back to rest", () => {
     const moves = new Moves();
-    const most = watch(STANCE.SENTIENT_ROGUE, 600, () => 0, moves);
-    for (const seen of Object.values(most)) expect(seen).toBe(1);
+    const { idle, moves: spoken } = STANCE.SENTIENT_ROGUE;
+    const quiet = watch(STANCE.SENTIENT_ROGUE, 900, () => 0, moves);
+    for (const move of idle) expect(quiet[move]).toBe(1);
+    const talk = watch(STANCE.SENTIENT_ROGUE, 900, () => 0.8, moves);
+    for (const move of spoken) expect(talk[move]).toBe(1);
     watch(PLAIN, 10, () => 0, moves);
-    expect(moves.now).toEqual({ wink: 0, grin: 0, chin: 0, tilt: 0 });
+    expect(Object.values(moves.now).every((v) => v === 0)).toBe(true);
   });
   it("begins one as she starts to speak, and tips her head while she does", () => {
     const moves = new Moves(() => 0);
@@ -61,7 +65,14 @@ describe("her moves", () => {
     expect(moves.lean).not.toBe(0);
   });
   it("makes none without a mood", () => {
-    expect(watch(PLAIN, 120, (t) => (t % 9 < 5 ? 0.8 : 0))).toEqual({ wink: 0, grin: 0, chin: 0, tilt: 0 });
+    expect(Object.values(watch(PLAIN, 120, (t) => (t % 9 < 5 ? 0.8 : 0))).every((v) => v === 0)).toBe(true);
+  });
+  it("does what the operator asks for in every mood, once", () => {
+    const moves = new Moves();
+    moves.ask("dance");
+    expect(watch(PLAIN, 5, () => 0, moves).dance).toBe(1);
+    watch(PLAIN, 8, () => 0, moves);
+    expect(moves.now.dance).toBe(0);
   });
 });
 
@@ -84,4 +95,22 @@ describe("the operator's own file", () => {
     expect(vrmProblem(glb("{}", 1))).toMatch(/not a VRM file/);
     expect(vrmProblem(new ArrayBuffer(3))).toMatch(/not a VRM file/);
   });
+});
+
+describe("a command that asks for a move", () => {
+  it("is understood in many words", () => {
+    expect(["Dance!", "can you dance for me?", "hey edith, please wave at me", "Cross your arms", "do a hair flip", "turn around", "take a bow", "wink"].map(askedMove)).toEqual(
+      ["dance", "dance", "wave", "cross", "hair", "spin", "bow", "wink"],
+    );
+  });
+  it("is not mixed up with work", () => {
+    for (const text of ["spin up a server", "explain the wave function", "wave.ts has a bug, fix it", "point the domain at vercel", "what is a dance?", "stretch the image to full width", "think about the plan"])
+      expect(askedMove(text), text).toBeNull();
+  });
+});
+
+it("ends every move of her body where it can fade out", () => {
+  for (const { value } of MENU) expect(BODY[value](0)).toBeTruthy();
+  // She faces the viewer again after a turn.
+  expect(BODY.spin(2.6).spin).toBeCloseTo(Math.PI * 2);
 });

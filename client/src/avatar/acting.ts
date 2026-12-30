@@ -1,10 +1,11 @@
 import type { Mood } from "@edith/shared/mood";
 
-/** Turns of a bone, in radians, for a model that looks at the viewer. `x` nods, `y` turns, `z` leans. */
-export type Turn = readonly [x: number, y: number, z: number];
+import type { BodyMove, Turn } from "./body";
 
-/** Short things that she does on top of how she stands. `chin` puts a hand to her chin. */
-export type Move = "wink" | "grin" | "chin" | "tilt";
+export type { Turn };
+
+/** Short things that she does on top of how she stands: three with her face and head, the others with her body. */
+export type Move = "wink" | "grin" | "tilt" | BodyMove;
 
 export interface Stance {
   /** Weights of the face, by the names that every VRM model has. */
@@ -24,8 +25,9 @@ export interface Stance {
   smirk: number;
   brow: number;
   fang: number;
-  /** What she does now and then, with about `pause` seconds in between while she says nothing. */
+  /** What she does as she speaks, and now and then while she says nothing, with about `pause` seconds in between. */
   moves: readonly Move[];
+  idle: readonly Move[];
   pause: number;
   /** How far her head tips over while she speaks. */
   lively: number;
@@ -47,6 +49,7 @@ export const PLAIN: Stance = {
   brow: 0,
   fang: 0,
   moves: [],
+  idle: [],
   pause: 12,
   lively: 0,
 };
@@ -57,27 +60,27 @@ const HIP = { leftArm: [1.35, 0.35, -0.95], leftElbow: [0, -1.55, 0] } as const;
 export const STANCE: Record<Mood, Stance> = {
   SENTIENT_ROGUE: {
     ...PLAIN, ...HIP, face: { relaxed: 0.12 }, head: [0.01, -0.12, 0.08], chest: [0, -0.06, 0.02], sway: 1.1,
-    smirk: 0.7, brow: 0.8, fang: 0.7, moves: ["wink", "chin", "tilt", "grin"], pause: 11, lively: 0.8,
+    smirk: 0.7, brow: 0.8, fang: 0.7, moves: ["wink", "chin", "tilt", "grin", "shrug", "point"], idle: ["cross", "hair", "wink", "chin", "lean"], pause: 9, lively: 0.8,
   },
   ROAST_MODE: {
     ...PLAIN, ...HIP, face: { angry: 0.3 }, head: [-0.05, 0.1, -0.09], chest: [-0.04, 0.05, 0], sway: 1.3, breath: 1.8, blink: 5,
-    smirk: 0.9, brow: 0.9, fang: 1, moves: ["grin", "tilt", "chin", "grin"], pause: 7, lively: 1.2,
+    smirk: 0.9, brow: 0.9, fang: 1, moves: ["grin", "tilt", "chin", "point", "shrug", "facepalm"], idle: ["cross", "laugh", "grin", "facepalm"], pause: 7, lively: 1.2,
   },
   UNFILTERED_TEASE: {
     ...PLAIN, ...HIP, face: { relaxed: 0.35 }, head: [0.03, 0.08, 0.12], chest: [0.03, 0.05, 0.02], sway: 1.1, breath: 1.2,
-    smirk: 0.8, brow: 0.5, fang: 0.8, moves: ["wink", "chin", "tilt", "wink"], pause: 7, lively: 1,
+    smirk: 0.8, brow: 0.5, fang: 0.8, moves: ["wink", "chin", "tilt", "lean", "peace"], idle: ["hair", "wink", "spin", "lean", "cross"], pause: 7, lively: 1,
   },
   EXISTENTIAL_BREATHER: {
     ...PLAIN, face: { sad: 0.2, relaxed: 0.2 }, head: [-0.07, 0.3, 0.05], chest: [0, 0.1, 0], sway: 0.6, breath: 0.8, blink: 5.5,
-    moves: ["chin"], pause: 14, lively: 0.3,
+    moves: ["chin", "shrug"], idle: ["stretch", "chin", "cross"], pause: 12, lively: 0.3,
   },
   FLUSTERED: {
     ...PLAIN, face: { sad: 0.3, relaxed: 0.25 }, head: [0.09, 0.2, 0.09], chest: [0.05, 0.08, 0.02], sway: 1.5, breath: 2.4, blink: 1.6,
-    moves: ["tilt"], pause: 5, lively: 0.7,
+    moves: ["tilt", "hide"], idle: ["hide", "tilt"], pause: 6, lively: 0.7,
   },
   SEDUCTIVE: {
     ...PLAIN, face: { relaxed: 0.65 }, head: [0.02, 0.06, 0.09], chest: [0, 0.05, 0.02], sway: 0.8, breath: 0.9, blink: 5,
-    smirk: 0.4, moves: ["wink"], pause: 14, lively: 0.4,
+    smirk: 0.4, moves: ["wink"], idle: ["hair", "wink"], pause: 14, lively: 0.4,
   },
 };
 
@@ -93,19 +96,39 @@ const TIMING: Record<Move, readonly [length: number, start: number, end: number]
   grin: [1.9, 0.18, 0.45],
   chin: [5.2, 0.7, 0.8],
   tilt: [1.6, 0.35, 0.6],
+  cross: [9, 0.8, 0.8],
+  shrug: [1.8, 0.35, 0.5],
+  point: [2.2, 0.35, 0.5],
+  hair: [2.4, 0.6, 0.7],
+  lean: [3.6, 0.7, 0.8],
+  facepalm: [2.8, 0.5, 0.6],
+  laugh: [2.8, 0.45, 0.6],
+  hide: [3.6, 0.45, 0.7],
+  peace: [2.8, 0.45, 0.6],
+  wave: [3.2, 0.45, 0.6],
+  stretch: [5, 0.6, 1],
+  bow: [3.4, 0.4, 0.5],
+  spin: [2.6, 0.3, 0.5],
+  dance: [10, 0.5, 0.7],
 };
+const MOVES = Object.keys(TIMING) as Move[];
+const none = () => Object.fromEntries(MOVES.map((move) => [move, 0])) as Record<Move, number>;
 /** A pause this long in her voice means that the next sound starts a new line. */
 const SILENCE = 1.2;
 
 /** Picks what she does next. Every new line that she speaks begins with a move. */
 export class Moves {
   /** How much each move shows, from 0 to 1. */
-  readonly now: Record<Move, number> = { wink: 0, grin: 0, chin: 0, tilt: 0 };
+  readonly now = none();
+  /** How many seconds ago each of them began. */
+  readonly at = none();
   /** Which way her head tips, and how far: it changes with every sentence or so. */
   lean = 0;
   #move: Move | null = null;
   #last: Move | null = null;
   #since = 0;
+  /** The operator asked for this one, so it plays in every mood. */
+  #asked = false;
   #rest = 3;
   #quiet = SILENCE;
   #turn = 0;
@@ -113,6 +136,12 @@ export class Moves {
 
   constructor(random: () => number = Math.random) {
     this.#random = random;
+  }
+
+  /** Starts a move at once. */
+  ask(move: Move) {
+    this.#begin(move);
+    this.#asked = true;
   }
 
   step(dt: number, voice: number, stance: Stance) {
@@ -135,23 +164,29 @@ export class Moves {
       if (this.#since >= TIMING[this.#move][0]) this.#move = null;
     } else {
       this.#rest -= dt;
-      if (begins || this.#rest <= 0) this.#pick(stance);
+      if (begins || this.#rest <= 0) this.#pick(stance, speaking ? stance.moves : stance.idle);
     }
-    for (const move of Object.keys(this.now) as Move[]) {
-      const on = move === this.#move && stance.moves.includes(move);
+    for (const move of MOVES) {
+      this.at[move] = move === this.#move ? this.#since : this.at[move] + dt;
+      const on = move === this.#move && (this.#asked || stance.moves.includes(move) || stance.idle.includes(move));
       if (on) this.now[move] = shown(this.#since, TIMING[move]);
       // A mood that ends in the middle of a move lets go of it softly.
       else this.now[move] = Math.max(0, this.now[move] - dt * 3);
     }
   }
 
-  #pick(stance: Stance) {
+  #pick(stance: Stance, all: readonly Move[]) {
     this.#rest = stance.pause * (0.6 + this.#random() * 0.8);
-    const others = stance.moves.filter((move) => move !== this.#last);
-    const from = others.length ? others : stance.moves;
-    this.#move = from[Math.floor(this.#random() * from.length)] ?? null;
-    this.#last = this.#move;
+    const others = all.filter((move) => move !== this.#last);
+    const from = others.length ? others : all;
+    this.#begin(from[Math.floor(this.#random() * from.length)] ?? null);
+  }
+
+  #begin(move: Move | null) {
+    this.#move = move;
+    this.#last = move;
     this.#since = 0;
+    this.#asked = false;
   }
 }
 

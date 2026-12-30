@@ -741,5 +741,5 @@ button:disabled {
 
 /* She fades out above the footer instead of ending in a hard line. */
 .avatar-canvas {
-  mask-image: linear-gradient(to bottom, black 78%, transparent);
+  mask-image: linear-gradient(to bottom, black var(--fade, 78%), transparent);
 }
