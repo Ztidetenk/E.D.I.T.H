@@ -7,16 +7,20 @@ import { lookOf } from "../lib/mood";
 import { getHud, pillOf, reticle } from "../lib/store";
 import { glowTexture, restingBox } from "../scene/OrbitalReticle";
 import { glitchOf, lidsAt, mouthFor, Moves, stanceOf, type Turn } from "./acting";
+import { askedMove, BODY, type Body, type BodyMove } from "./body";
 import { type Extra, learnFaces } from "./faces";
 import { type AvatarFile, refuse } from "./files";
 import { Glitch } from "./glitch";
-import { chinHand } from "./hand";
+import { Limbs } from "./limbs";
+import { stage } from "./stage";
 
 const CRIMSON = new THREE.Color("#ef4444");
 /** Most pixels to draw per frame, as for the core. */
 const PIXEL_BUDGET = 2_400_000;
 /** Part of her height that shows, from the top of her head down. The rest fades out behind the footer. */
 const SHOWN = 0.52;
+/** The same while all of her is in view. */
+const WHOLE = 1.1;
 /** Longest step of the hair, in seconds. A longer one would make it jump. */
 const STEP = 1 / 30;
 
@@ -71,7 +75,8 @@ function start(host: HTMLElement, { vrm, extras }: Model, own: boolean): () => v
   const top = Math.min(box.max.y, headAt.y * 1.3);
   const floor = box.min.y;
   const tall = top - floor;
-  const middle = top - (tall * SHOWN) / 2 + tall * 0.02;
+  /** From 0, her upper half, to 1, all of her, and above 1 with air around her. */
+  let wide = 0;
 
   const gaze = new THREE.Object3D();
   scene.add(gaze);
@@ -83,7 +88,7 @@ function start(host: HTMLElement, { vrm, extras }: Model, own: boolean): () => v
   const halo = new THREE.Sprite(light);
   halo.position.set(headAt.x, headAt.y - tall * 0.12, headAt.z - tall * 0.5);
   halo.scale.setScalar(tall * 0.95);
-  const sweepLight = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const sweepLight = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
   const sweep = new THREE.Mesh(new THREE.RingGeometry(tall * 0.255, tall * 0.262, 96), sweepLight);
   sweep.rotation.x = Math.PI / 2;
   scene.add(halo, sweep);
@@ -104,6 +109,16 @@ function start(host: HTMLElement, { vrm, extras }: Model, own: boolean): () => v
   const pacer = new Pacer(0);
   rendering.detail = DETAIL[pacer.level]!;
   let stale = true;
+  /** Steps back until all of her is in view, or comes near again. */
+  const frame = () => {
+    const part = THREE.MathUtils.lerp(SHOWN, WHOLE, wide);
+    // The air above her head, so that it never leaves the picture on the way.
+    const air = 0.02 + 0.03 * Math.min(1, wide) + (WHOLE - SHOWN) * Math.max(0, wide - 1);
+    const middle = top - tall * (part / 2 - air);
+    camera.position.set(headAt.x, middle, (tall * part * 0.5) / Math.tan(THREE.MathUtils.degToRad(10)));
+    camera.lookAt(headAt.x, middle, headAt.z);
+    canvas.style.setProperty("--fade", `${Math.min(100, Math.round(78 + 22 * wide))}%`);
+  };
   const resize = () => {
     const open = document.querySelector<HTMLElement>("[data-core]");
     const area = host.getBoundingClientRect();
@@ -117,8 +132,7 @@ function start(host: HTMLElement, { vrm, extras }: Model, own: boolean): () => v
     canvas.style.left = `${Math.round(stage.x + (stage.width - width) / 2 - area.x)}px`;
     canvas.style.top = `${Math.round(stage.y - area.y)}px`;
     camera.aspect = width / height;
-    camera.position.set(headAt.x, middle, (tall * SHOWN * 0.5) / Math.tan(THREE.MathUtils.degToRad(10)));
-    camera.lookAt(headAt.x, middle, headAt.z);
+    frame();
     camera.updateProjectionMatrix();
     stale = true;
   };
@@ -141,7 +155,19 @@ function start(host: HTMLElement, { vrm, extras }: Model, own: boolean): () => v
   const parts = Object.keys(pose) as (keyof typeof pose)[];
   const wit = { smirk: 0, brow: 0, fang: 0 };
   const moves = new Moves();
-  const toChin = chinHand(vrm, tall);
+  const limbs = new Limbs(vrm, tall);
+  const hips = bone("hips")!;
+  const hipsAt = hips.position.clone();
+  const facing = vrm.scene.rotation.y;
+  const size = tall / 1.7;
+  /** Which leg she stands on, from -1 to 1, and when she changes it. */
+  let weight = 0;
+  let onto = 1;
+  let shiftAt = 5;
+  let turned = 0;
+  /** The last command that was looked at for a move. */
+  let heard = getHud().exchanges.at(-1)?.id;
+  stage.ask = null;
   const glitch = new Glitch();
   let tip = 0;
   const tint = new THREE.Color();
@@ -178,10 +204,17 @@ function start(host: HTMLElement, { vrm, extras }: Model, own: boolean): () => v
     work += ((busy ? 1 : 0) - work) * toward(2.5);
     const voice = still ? 0 : reticle.voice;
     nod += (voice - nod) * toward(7);
+    const asked = hud.exchanges.at(-1);
+    if (asked && asked.id !== heard) {
+      heard = asked.id;
+      stage.ask = askedMove(asked.prompt) ?? stage.ask;
+    }
+    if (stage.ask && !still) moves.ask(stage.ask);
+    stage.ask = null;
     if (!still) moves.step(dt, voice, stance);
     // A question on the screen is no time for jokes.
     const play = still || alarm ? 0 : 1;
-    const { wink, grin, chin, tilt } = moves.now;
+    const { wink, grin, tilt } = moves.now;
     tip += ((moves.lean + tilt * 1.5 * (moves.lean < 0 ? -1 : 1) + wink * 0.8) * play - tip) * toward(4.5);
     for (const part of parts) {
       const to: Turn = stance[part];
@@ -197,38 +230,91 @@ function start(host: HTMLElement, { vrm, extras }: Model, own: boolean): () => v
     look.y += ((still ? 0 : aim.y) - look.y) * toward(4);
     const [hx, hy, hz] = pose.head as [number, number, number];
     const [cx, cy, cz] = pose.chest as [number, number, number];
-    turn("hips", 0, drift(0.35, 1) * 0.02 * s, drift(0.5, 0) * 0.012 * s);
-    turn("spine", cx * 0.4 + listen * 0.03, cy * 0.4, cz - drift(0.5, 0) * 0.015 * s);
-    turn("chest", cx * 0.6 + breath * 0.012, cy * 0.6 + drift(0.31, 4) * 0.02 * s, 0);
-    turn("neck", hx * 0.4 + look.y * 0.12, hy * 0.4 + look.x * 0.22, hz * 0.4 + tip * 0.04);
+    if (clock > shiftAt) {
+      onto = -onto;
+      shiftAt = clock + 6 + Math.random() * 8;
+    }
+    weight += ((still ? 0 : onto * Math.min(1, s)) - weight) * toward(1.3);
+
+    // What the moves add. One can still fade out while the next begins.
+    const add = { hips: [0, 0, 0], tilt: [0, 0, 0], spine: [0, 0, 0], chest: [0, 0, 0], head: [0, 0, 0] };
+    const joints = Object.keys(add) as (keyof typeof add)[];
+    const acts: [Body, number][] = [];
+    const glee: Partial<typeof face> = {};
+    let raise = 0;
+    let spin: number | null = null;
+    let step = 0;
+    const feet: [number, number] = [0, 0];
+    let far = hud.whole ? 1 : 0;
+    for (const name of Object.keys(BODY) as BodyMove[]) {
+      const much = moves.now[name] * play;
+      if (much <= 0) continue;
+      const body = BODY[name](moves.at[name]);
+      acts.push([body, much]);
+      for (const joint of joints) body[joint]?.forEach((v, i) => (add[joint][i]! += v * much));
+      raise += (body.shoulders ?? 0) * much;
+      // Half a turn would look away from the viewer, so this one is not weighed.
+      if (body.spin !== undefined) spin = body.spin;
+      feet[0] += (body.feet?.[0] ?? 0) * much;
+      feet[1] += (body.feet?.[1] ?? 0) * much;
+      step = Math.max(step, much);
+      for (const k of Object.keys(body.face ?? {}) as (keyof typeof face)[]) glee[k] = Math.max(glee[k] ?? 0, body.face![k]! * much);
+      far = Math.max(far, body.wide ?? 0);
+    }
+    const near = wide;
+    wide += (far - wide) * toward(2.6);
+    if (Math.abs(far - wide) < 0.001) wide = far;
+    if (wide !== near || first) frame();
+    const lean = weight * (1 - step);
+    // A turn that something cut short goes on to the front, the short way round.
+    turned = spin ?? Math.atan2(Math.sin(turned), Math.cos(turned)) * (1 - toward(4));
+    vrm.scene.rotation.y = facing + turned;
+    hips.position.set(
+      hipsAt.x + (add.hips[0]! + lean * 0.03 + drift(0.5, 0) * 0.006 * s) * size * flip,
+      hipsAt.y + (add.hips[1]! - Math.abs(lean) * 0.006 - 0.004) * size,
+      hipsAt.z + add.hips[2]! * size * flip,
+    );
+    const [px, py, pz] = add.tilt as [number, number, number];
+    const [sx, sy, sz] = add.spine as [number, number, number];
+    const [bx, by, bz] = add.chest as [number, number, number];
+    const [ax, ay, az] = add.head as [number, number, number];
+    turn("hips", px, py + drift(0.35, 1) * 0.03 * s - lean * 0.05, pz + lean * 0.06 + drift(0.5, 0) * 0.012 * s);
+    turn("spine", cx * 0.4 + listen * 0.03 + sx, cy * 0.4 + lean * 0.03 + sy, cz - lean * 0.07 - drift(0.5, 0) * 0.015 * s + sz);
+    turn("chest", cx * 0.6 + breath * 0.012 + bx, cy * 0.6 + drift(0.31, 4) * 0.02 * s + lean * 0.02 + by, bz - lean * 0.015);
+    limbs.stand(feet);
+    turn("neck", hx * 0.4 + look.y * 0.12 + ax * 0.4, hy * 0.4 + look.x * 0.22 + ay * 0.4, hz * 0.4 + tip * 0.04 + lean * 0.02 + az * 0.4);
     turn(
       "head",
-      hx * 0.6 + look.y * 0.18 + drift(0.6, 2) * 0.02 * s - nod * 0.05 - work * 0.06,
-      hy * 0.6 + look.x * 0.32 + drift(0.42, 5) * 0.045 * s + work * 0.12,
-      hz * 0.6 + drift(0.37, 3) * 0.025 * s + nod * 0.03 * Math.sin(clock * 1.7) + listen * 0.06 + tip * 0.09,
+      hx * 0.6 + look.y * 0.18 + drift(0.6, 2) * 0.02 * s - nod * 0.05 - work * 0.06 + ax * 0.6,
+      hy * 0.6 + look.x * 0.32 + drift(0.42, 5) * 0.045 * s + work * 0.12 + ay * 0.6,
+      hz * 0.6 + drift(0.37, 3) * 0.025 * s + nod * 0.03 * Math.sin(clock * 1.7) + listen * 0.06 + tip * 0.09 + az * 0.6,
     );
     const [lx, ly, lz] = pose.leftArm as [number, number, number];
     const [rx, ry, rz] = pose.rightArm as [number, number, number];
-    turn("leftShoulder", 0, 0, breath * 0.012);
-    turn("rightShoulder", 0, 0, -breath * 0.012);
+    turn("leftShoulder", 0, 0, breath * 0.012 + raise);
+    turn("rightShoulder", 0, 0, -breath * 0.012 - raise);
     turn("leftUpperArm", lx, ly, lz + breath * 0.01);
     turn("rightUpperArm", rx, ry + nod * 0.06, rz - breath * 0.01 - nod * 0.04);
     turn("leftLowerArm", ...(pose.leftElbow as [number, number, number]));
     const elbow = pose.rightElbow as [number, number, number];
     turn("rightLowerArm", elbow[0], elbow[1] + nod * 0.25 + work * 0.1, elbow[2]);
+    turn("leftHand", 0, 0, 0);
+    turn("rightHand", 0, 0, 0);
+    const curls = { left: [0.22, 0.29, 0.36, 0.43], right: [0.22, 0.29, 0.36, 0.43] };
+    const apart = { left: 0, right: 0 };
+    for (const [body, much] of acts)
+      for (const side of ["left", "right"] as const) {
+        const reach = body[side];
+        if (!reach) continue;
+        limbs.arm(side, reach, much);
+        apart[side] += (reach.spread ?? 0) * much;
+        reach.curl.forEach((v, i) => (curls[side][i] = THREE.MathUtils.lerp(curls[side][i]!, v, much)));
+      }
     for (const [side, sign] of [["left", -1], ["right", 1]] as const)
       for (const [i, finger] of (["Index", "Middle", "Ring", "Little"] as const).entries()) {
-        const curl = (0.22 + i * 0.07) * sign;
-        turn(`${side}${finger}Proximal`, 0, 0, curl);
+        const curl = curls[side][i]! * sign;
+        turn(`${side}${finger}Proximal`, 0, [1, -1, 0, 0][i]! * apart[side] * sign, curl);
         turn(`${side}${finger}Intermediate`, 0, 0, curl * 1.2);
-      }
-    const rest = chin * play;
-    toChin(rest);
-    if (rest > 0)
-      for (const [i, finger] of (["Index", "Middle", "Ring", "Little"] as const).entries()) {
-        const curl = THREE.MathUtils.lerp(0.22 + i * 0.07, 0.7 + i * 0.12, rest);
-        turn(`right${finger}Proximal`, 0, 0, curl);
-        turn(`right${finger}Intermediate`, 0, 0, curl * 1.3);
       }
 
     // Her eyes meet the viewer, and wander off now and then.
@@ -252,7 +338,7 @@ function start(host: HTMLElement, { vrm, extras }: Model, own: boolean): () => v
       if (extras.has("grin")) expressions.setValue("grin", smile);
       for (const name of Object.keys(face) as (keyof typeof face)[]) {
         // A strong face would fight with the shapes of speech.
-        const to = (feel[name] ?? 0) * (1 - nod * 0.35);
+        const to = Math.max(feel[name] ?? 0, glee[name] ?? 0) * (1 - nod * 0.35);
         face[name] += (to - face[name]) * toward(5);
         expressions.setValue(name === "surprised" ? surprised : name, face[name]);
       }
@@ -278,9 +364,10 @@ function start(host: HTMLElement, { vrm, extras }: Model, own: boolean): () => v
 
   /** She builds up from the floor to the top of her head, behind a ring of light. */
   const appear = (dt: number) => {
-    if (getHud().booted) shown = Math.min(1, shown + dt / 1.5);
+    const hud = getHud();
+    if (hud.booted) shown = Math.min(1, shown + dt / 1.5);
     const eased = 1 - (1 - shown) ** 2;
-    const from = top - tall * SHOWN * 1.05;
+    const from = top - tall * (hud.whole ? 1.05 : SHOWN * 1.05);
     const at = from + (top + tall * 0.05 - from) * eased;
     cut.constant = at;
     sweep.position.set(headAt.x, at, headAt.z);
@@ -299,7 +386,7 @@ function start(host: HTMLElement, { vrm, extras }: Model, own: boolean): () => v
     const elapsed = Math.min((now - last) / 1000, 0.1);
     if (hud.lowMotion) {
       // Nothing moves, so she is only drawn again when something about her changed.
-      const view = [hud.mood, hud.persona, hud.gate !== null, pillOf(hud) === "ERROR"].join();
+      const view = [hud.mood, hud.persona, hud.gate !== null, pillOf(hud) === "ERROR", hud.whole].join();
       last = now;
       if (view === drawn && !stale) return;
       if (revealing) {

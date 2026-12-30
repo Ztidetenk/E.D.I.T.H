@@ -100,6 +100,8 @@ export interface HudState {
   fps: boolean;
   /** Shows a character in place of the particle core. */
   avatar: boolean;
+  /** Shows all of her, down to her shoes, and not her upper half only. */
+  whole: boolean;
   /** Which character. */
   character: Character;
 }
@@ -166,6 +168,7 @@ let state: HudState = {
   cursor: saved("edith.cursor") !== "off",
   fps: saved("edith.fps") === "on",
   avatar: saved("edith.avatar") === "on",
+  whole: saved("edith.whole") === "on",
   character: CHARACTERS.find((c) => c === saved("edith.character")) ?? "ice",
 };
 
@@ -229,7 +232,7 @@ export function setPick(pick: Tier | null) {
 }
 
 /** Turns one of the operator's saved switches over. */
-export function flip(field: "classify" | "lowMotion" | "cursor" | "fps" | "avatar") {
+export function flip(field: "classify" | "lowMotion" | "cursor" | "fps" | "avatar" | "whole") {
   const on = !state[field];
   setHud({ [field]: on });
   save(`edith.${field}`, on ? "on" : "off");

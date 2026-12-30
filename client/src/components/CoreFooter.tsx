@@ -2,7 +2,7 @@ import { TIERS } from "@edith/shared/routing";
 import type { CSSProperties } from "react";
 import { lookOf } from "../lib/mood";
 import { flip, pillOf, prefersStill, useHud, type Pill } from "../lib/store";
-import { CharacterMenu, FormSwitch } from "../avatar";
+import { CharacterMenu, FormSwitch, MovesMenu } from "../avatar";
 import { Decrypt } from "./ui";
 
 const STATES: { label: string; on: Pill[] }[] = [
@@ -38,6 +38,7 @@ export function CoreFooter() {
         )}
         <FormSwitch />
         <CharacterMenu />
+        <MovesMenu />
       </div>
       <p className="hero pl-[0.42em] text-[2.375rem] leading-none font-medium! tracking-[0.42em]" aria-hidden>
         E.D.I.T.H.
