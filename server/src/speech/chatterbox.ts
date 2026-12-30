@@ -3,7 +3,7 @@ import path from "node:path";
 import type { Mood } from "@edith/shared/mood";
 import type { InferenceSession, OnnxValue, Tensor, TypedTensor } from "onnxruntime-node";
 import { download } from "./download.ts";
-import { level, type LoadSynthesizer, MIN_SPEED, toWav, trimSilence } from "./synthesizer.ts";
+import { level, type LoadSynthesizer, MIN_SPEED, shortenPauses, toWav, trimSilence } from "./synthesizer.ts";
 
 /**
  * The backup for computers that can't run Qwen. Chatterbox Turbo by Resemble AI (MIT) acts: it laughs, sighs and changes its tone with the words.
@@ -292,7 +292,7 @@ export const loadChatterbox: LoadSynthesizer = async (dir, onPercent, avoidGpu =
   return {
     note: `backup model, ${device === "webgpu" ? "graphics card" : "processor"}, ${speed.toFixed(1)}x`,
     async say(text, _voice, mood) {
-      return toWav(level(trimSilence(await voice!.say(script(text), mood), /[.!?]["')]*\s*$/.test(text))), RATE);
+      return toWav(level(shortenPauses(trimSilence(await voice!.say(script(text), mood), /[.!?]["')]*\s*$/.test(text)), mood)), RATE);
     },
   };
 };

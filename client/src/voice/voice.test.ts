@@ -5,6 +5,20 @@ import { isStandDown, withoutName } from "./phrases";
 import { keyLabel, readTalkKey, watchTalkKey, type TalkKey } from "./talkKey";
 import { actingParts, pickNatural, pickVoice, sentences, speechParts } from "./speech";
 
+/** The silence between parts, in characters of speech, when they are made one after the other. */
+function waits(parts: string[], speed: number): number {
+  let made = 0;
+  let played = 0;
+  let silent = 0;
+  for (const [i, { length }] of parts.entries()) {
+    made += length / speed;
+    const start = Math.max(made, played);
+    if (i) silent += start - played;
+    played = start + length;
+  }
+  return silent;
+}
+
 class FakeRecognition extends EventTarget {
   static made: FakeRecognition[] = [];
   lang = "";
@@ -277,12 +291,22 @@ describe("voice choice", () => {
   });
 
   it("keeps lines whole for a voice that acts, and never leaves a sound alone", () => {
-    expect(actingParts("Again? The build broke on line twelve. I told you. Not that file, ever. [sigh]")).toEqual([
+    expect(actingParts("Again? The build broke on line twelve. I told you. Not that file, ever. [sigh]", 5)).toEqual([
       "Again? The build broke on line twelve.",
       "I told you. Not that file, ever. [sigh]",
     ]);
-    expect(actingParts("Done. [laugh]")).toEqual(["Done. [laugh]"]);
-    expect(actingParts("A sentence of some length. ".repeat(30)).every((part) => part.length <= 260)).toBe(true);
+    expect(actingParts("Done. [laugh]", 5)).toEqual(["Done. [laugh]"]);
+    expect(actingParts("A sentence of some length. ".repeat(30), 20).every((part) => part.length <= 260)).toBe(true);
+    const long = "The build is green again. " + "I moved the parser into its own file, renamed two functions, and wrote a test for the empty case. " + "Nothing else changed.";
+    for (const speed of [0.9, 1.5, 5, 20]) {
+      const parts = actingParts(long, speed);
+      expect(parts.join(" ")).toBe(long);
+      // Each part is made while the ones before it play, as far as the commas allow it.
+      if (speed >= 5) expect(waits(parts, speed)).toBe(0);
+    }
+    expect(waits(actingParts(long, 1.5), 1.5)).toBeLessThan(waits([long.slice(0, 25), long.slice(26)], 1.5) / 2);
+    expect(actingParts(long, 20)).toHaveLength(2);
+    expect(actingParts("You moved the parser into its own file, renamed two functions and broke the build.", 5)[0]).toBe("You moved the parser into its own file,");
     const whole = "Yes, the build used 1,250 modules and finished without any warnings.";
     expect(speechParts(whole)).toEqual([whole]);
   });
