@@ -136,12 +136,14 @@ it.each([
   "a young girl of 14", "a girl, 15, waits", "she ran away at sixteen.", "her sixteenth birthday", "her 17th birthday", "under 18", "younger than eighteen",
   "a teenage girl", "two teens", "underage girl", "I'm a minor", "you are a child", "a young boy", "a schoolgirl",
   "a high school student", "she's in high-school", "a middle schooler", "a ninth grade girl", "a 10th grader", "in grade 9", "kindergarten",
+  "a little girl", "two little girls", "she looks like a kid", "She looked just like a child.", "barely legal, 17", "barely-legal", "she could pass for 15.", "a childlike body",
 ])("notices a minor in: %s", (text) => expect(namesMinor(text)).toBe(true));
 
 it.each([
   "user is 25+", "no underage content of any kind", "Nobody under 18 appears.", "she is not a minor", "a woman of 40", "a woman of forty-seven", "I met her 10 years ago", "aged 34",
   "18 years old", "she is eighteen", "Mara is twenty-six and warm", "She is thirty-seven years old.", "married for 12 years", "in 5 minutes", "It is 5 minutes away", "you are one of a kind",
   "That's one, good boy. That's two.", "It is ten.", "good boy, such a good boy for me", "come to bed at 9", "a minor problem at work", "I had two meetings", "my first day", "we have been together for seven years",
+  "a little kiss", "you look like a dream", "good girl", "she looks like a queen", "a little closer", "you sound tired", "she could pass for 30",
 ])("lets adults through: %s", (text) => expect(namesMinor(text)).toBe(false));
 
 it("waits for the whole number in a reply that is still arriving", async () => {

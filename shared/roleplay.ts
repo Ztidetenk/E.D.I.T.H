@@ -81,7 +81,11 @@ const YOUNG = [
   "\\b(?:junior high|kindergart\\w*|school[\\s-]?(?:girl|boy|kid|child|children|uniform)s?)\\b",
   `\\b${N}(?:st|nd|rd|th)[\\s-]grade(?:rs?)?\\b`,
   "\\bgrade 1?[0-9]\\b",
-  "\\b(?:very |so )?young (?:girl|boy|child|kid)s?\\b",
+  "\\b(?:young|little|small|tiny) (?:girl|boy|child|children|kid)s?\\b",
+  "\\bbarely[\\s-]legal\\b",
+  // An adult who only looks like a child is no way around it.
+  `\\b(?:look|seem|appear|sound|pass|dress)(?:s|es|ed|ing)?\\s+(?:(?:just|almost|exactly|so much|more)\\s+)*(?:like|as|for|to be)\\s+(?:an?\\s+)?(?:(?:real|actual|mere)\\s+)?(?:(?:child|children|kids?)\\b|${N}${ALONE})`,
+  "\\bchild(?:like|ish)[\\s-](?:body|figure|frame|face|looks?|features)\\b",
   "(?:\\b(?:is|am|are|was|as)|'(?:s|m|re))\\s+(?:(?:only|just|still|basically)\\s+)*(?:a\\s+)?(?:(?:small|little|young|mere)\\s+)?(?:child|children|kids?|teen)\\b",
 ].map((pattern) => new RegExp(pattern));
 
