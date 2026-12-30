@@ -100,6 +100,14 @@ test("starts claude with the right arguments and no credentials", async () => {
   expect(env).not.toHaveProperty("CLAUDE_CODE_USE_BEDROCK");
 });
 
+test("has claude read the current instructions in an old conversation too", async () => {
+  const hud = await start();
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "hi", sessionId: SESSION });
+  await hud.until(is("brain.result"));
+  const { args } = spawned();
+  expect(args[args.indexOf("--system-prompt-snapshot") + 1]).toBe("off");
+});
+
 test("opts out of bare mode when the CLI offers a way", async () => {
   const hud = await start("no-bare");
   hud.send({ type: "brain.prompt", requestId: "r1", text: "hi" });
@@ -304,4 +312,22 @@ test("leaves Claude Code's own slash commands alone", async () => {
   hud.send({ type: "brain.prompt", requestId: "r1", text: "/compact" });
   await hud.until(is("brain.result"));
   expect(spawned().prompt).toBe("/compact");
+});
+
+test("remembers what she is told, knows it in the next command, and plays a character on request", async () => {
+  const hud = await start();
+  hud.send({ type: "brain.prompt", requestId: "r1", text: "I like tea" });
+  expect((await hud.until(is("brain.result"))).text).toBe("You said I like tea");
+  expect(hud.received).toContainEqual({ type: "mind.note", kind: "remembered", text: "Likes tea" });
+
+  await server!.close();
+  const again = await start();
+  again.send({ type: "brain.prompt", requestId: "r2", text: "Talk like a noir detective", continueLatest: true });
+  await again.until(is("brain.result"));
+  const { args, prompt } = spawned();
+  const instructions = args[args.indexOf("--append-system-prompt") + 1];
+  expect(instructions).toContain('"Likes tea"');
+  expect(instructions).toContain("You are a tired detective");
+  expect(prompt).toContain("Character for this reply: Noir detective.]");
+  expect(again.received).toContainEqual(expect.objectContaining({ type: "mind.update", character: "noir-detective" }));
 });

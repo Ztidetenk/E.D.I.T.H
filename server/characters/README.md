@@ -1,0 +1,1 @@
+These files are from [agent-personalities](https://github.com/kopon1/agent-personalities) by Justine Ladlad, MIT licence (see `LICENSE`), unchanged. Add a character with a file of your own, such as `space-pirate.md`, and restart the server.

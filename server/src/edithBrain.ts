@@ -9,8 +9,10 @@ import { spawnClaude, stopClaude } from "./claudeCli.ts";
 import type { LinkMonitor } from "./linkMonitor.ts";
 import { Conversation, SESSION_ID } from "./conversation.ts";
 import { classify, route } from "./modelRouter.ts";
+import { Mind } from "./mind/index.ts";
 import { MoodEngine } from "./moodEngine.ts";
 import { RunTiming } from "./runTiming.ts";
+import { SKILL_PACK } from "./skills.ts";
 import { StreamReader } from "./streamReader.ts";
 import { surroundings } from "./surroundings.ts";
 import { FRAME_DIR, saveFrame } from "./visionFrames.ts";
@@ -91,8 +93,8 @@ const QUICK_TOOLS = "Bash,PowerShell,Read,Edit,Write,Glob,Grep,WebSearch,WebFetc
 const TIER_ARGS: Record<Tier, string[]> = {
   // Small talk has no use for skills, and their list would only slow it down.
   FAST: ["--strict-mcp-config", "--tools", QUICK_TOOLS],
-  SEARCH: ["--strict-mcp-config", "--tools", `${QUICK_TOOLS},Skill`],
-  HEAVY: [],
+  SEARCH: ["--strict-mcp-config", "--tools", `${QUICK_TOOLS},Skill`, "--plugin-dir", SKILL_PACK],
+  HEAVY: ["--plugin-dir", SKILL_PACK],
 };
 /** Tiers that keep a started process ready. HEAVY would hold all MCP servers open, and takes longer anyway. */
 const SPARE_TIERS: Tier[] = ["FAST", "SEARCH"];
@@ -115,6 +117,7 @@ export class EdithBrain {
   #lastTier: Tier | null = null;
   #conversation: Conversation;
   #mood: MoodEngine;
+  #mind: Mind;
   /** Where the files are that a prompt names. Set by the attachments module. */
   attachments: Pick<AttachmentStore, "blocks"> | null = null;
   #skillCount = -1;
@@ -129,7 +132,9 @@ export class EdithBrain {
     limits = LIMITS,
     conversation = new Conversation(),
     mood = new MoodEngine(),
+    mind = new Mind(),
   ) {
+    this.#mind = mind;
     this.#mood = mood;
     this.#conversation = conversation;
     this.#limits = limits;
@@ -170,7 +175,11 @@ export class EdithBrain {
       if (this.#starting !== starting) return cancelled;
       if (!chosen.text) return { code: "bad_request", message: "Say what to do after the model's name." };
       // Sent to the HUD before Claude has even read the prompt.
-      const note = this.#mood.begin(request.text, this.#operatorName, surroundings(this.reading, request.body));
+      const mood = this.#mood.begin(request.text, this.#operatorName, surroundings(this.reading, request.body));
+      // The processes that are ready were told about another character.
+      if (this.#mind.characters.hear(request.text)) this.#endSpares();
+      const more = this.#mind.note(request.text, this.#mood.persona === "LIVELY");
+      const note = more ? `${mood.slice(0, -1)} ${more}]` : mood;
       try {
         this.#launch(request, chosen, note, status.cliVersion ?? "", asked);
       } catch (error) {
@@ -292,7 +301,7 @@ export class EdithBrain {
       "--allowed-tools",
       "WebSearch",
       "--append-system-prompt",
-      systemPrompt(this.#operatorName),
+      `${systemPrompt(this.#operatorName)}\n${this.#mind.brief(sessionId)}`,
       ...this.#link.printArgs,
       ...TIER_ARGS[tier],
       ...more,
@@ -418,6 +427,8 @@ export class EdithBrain {
     child.on("close", (exitCode) => {
       this.#run = null;
       clearTimeout(watchdog);
+      // Before the next process starts, which reads them.
+      if (reader.result && !reader.result.isError && !run.cancelled) this.#mind.learn(reader.memories);
       const lost = sessionId !== null && !verified && !run.cancelled && NO_SESSION.test(`${stderr}\n${reader.result?.message ?? ""}`);
       if (lost && !this.#stopped) {
         // Claude Code deletes old sessions. Without this, every later command would fail the same way.
