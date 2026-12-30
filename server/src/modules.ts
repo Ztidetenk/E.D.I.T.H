@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import type { Access } from "./access.ts";
+import { attachmentsModule } from "./attachments/index.ts";
 import type { Config } from "./config.ts";
 import { drones } from "./drones/index.ts";
 import type { EdithBrain } from "./edithBrain.ts";
@@ -26,4 +27,4 @@ export type ServerModule = (context: ServerContext) => void | (() => void);
 
 /** Features on top of the core. Each lives in its own folder and adds one line here. */
 // The gate comes before the drones, because they start claude through it. Protocols use all of the others.
-export const modules: ServerModule[] = [gateModule, drones, speech, telemetry, fileFeed, vault, protocols];
+export const modules: ServerModule[] = [gateModule, drones, speech, telemetry, fileFeed, vault, attachmentsModule(), protocols];

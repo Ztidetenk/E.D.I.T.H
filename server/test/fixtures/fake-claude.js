@@ -9,7 +9,7 @@ const print = (value) => process.stdout.write(JSON.stringify(value) + "\n");
 if (args[0] === "--version") {
   console.log("2.1.358 (Claude Code)");
 } else if (args[0] === "--help") {
-  console.log(scenario === "no-bare" ? "  --bare   Minimal mode\n  --no-bare   Full mode" : "  --bare   Minimal mode");
+  console.log(scenario === "no-bare" ? "  --bare   Minimal mode\n  --no-bare   Full mode" : "  --bare   Minimal mode\n  --system-prompt-snapshot <on|off>   Record");
 } else if (args[0] === "auth") {
   const loggedIn = scenario !== "logged-out";
   print({ loggedIn, authMethod: loggedIn ? "claude.ai" : "none", apiProvider: "firstParty" });
@@ -28,9 +28,12 @@ if (args[0] === "--version") {
   const input = readFileSync(0, "utf8");
   // A spare that was never used.
   if (!input) process.exit();
-  const prompt = JSON.parse(input).message.content;
+  const { content } = JSON.parse(input).message;
+  // With attachments, the prompt is the last of several parts.
+  const prompt = typeof content === "string" ? content : content.at(-1).text;
+  const asked = prompt.replace(/^\[(?:Mood|Persona) [\s\S]*?\]\n\n/, "");
   if (process.env.FAKE_CLAUDE_LOG) {
-    appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, prompt, env: process.env }) + "\n");
+    appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, prompt, content, env: process.env }) + "\n");
   }
   const resume = args.indexOf("--resume");
   const session_id = resume === -1 ? "11111111-1111-4111-8111-111111111111" : args[resume + 1];
@@ -53,7 +56,10 @@ if (args[0] === "--version") {
     print({ type: "user", parent_tool_use_id: null, message: { content: [{ type: "tool_result", tool_use_id: "t1" }] } });
     delta("<hud>Scan ");
     delta("complete.</hud>\n");
-    delta(`You said ${prompt}`);
-    print({ type: "result", subtype: "success", is_error: false, session_id, duration_ms: 5, result: `<hud>Scan complete.</hud>\nYou said ${prompt}` });
+    const thought = asked === "muse" ? "<thought>He'd be lost.</thought>\n" : "";
+    if (thought) delta(thought);
+    const memory = asked === "I like tea" ? "\n<remember>Likes tea</remember>" : "";
+    delta(`You said ${asked}${memory}`);
+    print({ type: "result", subtype: "success", is_error: false, session_id, duration_ms: 5, result: `<hud>Scan complete.</hud>\n${thought}You said ${asked}${memory}` });
   }
 }

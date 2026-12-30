@@ -22,3 +22,24 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+  launcher:
+    runs-on: windows-latest
+    env:
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Windows PowerShell 5.1, because that is what `npm run launcher` uses.
+      - run: launcher/install.ps1 -NoOpen
+        shell: powershell
+      - run: launcher/test.ps1 -Shots shots
+        shell: powershell
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launcher-shots
+          path: shots

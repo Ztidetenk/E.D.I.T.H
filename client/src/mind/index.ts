@@ -1,0 +1,1 @@
+export { MindControl } from "./MindControl";

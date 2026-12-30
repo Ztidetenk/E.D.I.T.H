@@ -22,6 +22,10 @@ const cases: Record<Tier | "UNSURE", string[]> = {
     "what's the zip code for Queens",
     "are you online?",
     "convert 10 pounds to kilos",
+    "good morning",
+    "tell me a joke",
+    "what is a pdf",
+    "what is instagram",
   ],
   SEARCH: [
     "Search for the latest build tools",
@@ -43,6 +47,11 @@ const cases: Record<Tier | "UNSURE", string[]> = {
     "how much is a Tesla worth",
     "100 dollars in rupees",
     "should I lease or buy a car",
+    "what skills do you have",
+    "draft a thank-you note to my landlord",
+    "talk like caveman",
+    "please plan my week",
+    "search for the best pdf reader",
     "compare the iPhone and the Pixel for someone who mostly takes photos of their two dogs",
   ],
   HEAVY: [
@@ -64,6 +73,13 @@ const cases: Record<Tier | "UNSURE", string[]> = {
     "fix the score counter",
     "add a dark mode button",
     "fix the typo in directives.md",
+    "use your frontend design skill on this",
+    "make me a spreadsheet of my expenses",
+    "turn these notes into a powerpoint",
+    "merge the two pdfs on my desktop",
+    "summarize report.pdf",
+    "/caveman lite",
+    "who is waiting in my instagram inbox",
   ],
   UNSURE: [
     "I keep waking up at four and lying there until the alarm rings, any ideas for tonight",
@@ -102,7 +118,7 @@ test("a short follow-up stays with the model that was working", () => {
 });
 
 test("decides quickly, even on a huge prompt", () => {
-  for (const text of ["a".repeat(200_000), "a ".repeat(100_000), "a/".repeat(100_000), "create a ".repeat(20_000), "how does ".repeat(20_000)]) {
+  for (const text of ["a".repeat(200_000), "a ".repeat(100_000), "a/".repeat(100_000), "create a ".repeat(20_000), "how does ".repeat(20_000), "make ".repeat(40_000), "use ".repeat(50_000)]) {
     const started = performance.now();
     route({ text });
     expect(performance.now() - started).toBeLessThan(500);

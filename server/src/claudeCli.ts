@@ -157,10 +157,16 @@ export function readLink(version: CommandOutput, auth: CommandOutput): LinkStatu
 }
 
 /**
+ * Options for every `claude -p`, as far as the installed CLI knows them.
+ *
+ * Newer versions keep the instructions a conversation started with and ignore later ones. E.D.I.T.H. talks in
+ * one long conversation, so she would never learn of a new memory, another character or an update of herself.
+ *
  * The docs say `claude -p` will use bare mode by default in a future release.
  * No opt-out is documented yet, so use one as soon as the installed CLI lists it.
  */
-export async function bareOptOut(claude: ClaudeCommand, cwd: string): Promise<string[]> {
+export async function printOptions(claude: ClaudeCommand, cwd: string): Promise<string[]> {
   const help = await run(claude, ["--help"], cwd);
-  return /^\s*--no-bare\b/m.test(help.stdout) ? ["--no-bare"] : [];
+  const knows = (option: string) => new RegExp(`^\\s*${option}\\b`, "m").test(help.stdout);
+  return [...(knows("--no-bare") ? ["--no-bare"] : []), ...(knows("--system-prompt-snapshot") ? ["--system-prompt-snapshot", "off"] : [])];
 }
