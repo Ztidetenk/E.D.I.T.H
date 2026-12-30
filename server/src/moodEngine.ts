@@ -73,6 +73,7 @@ export class MoodEngine {
   readonly #bond: Bond;
   readonly #banter: Banter;
   #persona: Persona = "LIVELY";
+  readonly #personaListeners: ((persona: Persona) => void)[] = [];
   #mood: Mood = "SENTIENT_ROGUE";
   #reason = "Her usual self";
   /** The operator's words set the mood of this reply, so neither tools nor tags change it. */
@@ -120,10 +121,16 @@ export class MoodEngine {
     return { type: "edith:mood", mood: this.#mood, reason: this.#reason, persona: this.#persona };
   }
 
+  /** Calls back whenever the operator turns emotions on or off. */
+  onPersona(listener: (persona: Persona) => void): void {
+    this.#personaListeners.push(listener);
+  }
+
   setPersona(persona: Persona): void {
     if (persona !== this.#persona) {
       this.#persona = persona;
       this.#reset();
+      for (const listener of this.#personaListeners) listener(persona);
       if (this.#file) {
         try {
           mkdirSync(path.dirname(this.#file), { recursive: true });

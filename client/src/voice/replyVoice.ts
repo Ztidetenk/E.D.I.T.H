@@ -12,6 +12,8 @@ export class ReplyVoice {
   #text = "";
   /** The opening was spoken without waiting for a <hud> line that was not coming. */
   #opened = false;
+  /** The local model's words are all meant for speaking, and arrive with the result. */
+  #private = false;
 
   next(m: { type: string } & Record<string, unknown>): string | null {
     switch (m.type) {
@@ -19,6 +21,7 @@ export class ReplyVoice {
         this.#hud = "";
         this.#text = "";
         this.#opened = false;
+        this.#private = m.private === true;
         return null;
       case "brain.tool":
         this.#text = "";
@@ -29,7 +32,7 @@ export class ReplyVoice {
         this.#opened = false;
         return spokenLine({ hud: typeof m.spoken === "string" ? m.spoken : this.#hud });
       case "brain.delta": {
-        if (this.#opened || typeof m.text !== "string") return null;
+        if (this.#private || this.#opened || typeof m.text !== "string") return null;
         this.#text += m.text;
         const text = stripMood(this.#text);
         const opening = OPENING.exec(text)?.[1];
@@ -39,6 +42,7 @@ export class ReplyVoice {
         return hudLine(opening) || null;
       }
       case "brain.result":
+        if (this.#private) return typeof m.hud === "string" ? m.hud : null;
         if (this.#opened) return null;
         return unspokenLine({ hud: m.hud as string | null, text: String(m.text ?? "") }, this.#hud) || null;
       default:

@@ -57,7 +57,7 @@ function Entry({ e }: { e: Exchange }) {
         </ul>
       )}
       <div className="md mt-2">
-        {e.hud && !hidden && <p className="text-[0.9375rem] text-optic">{e.hud}</p>}
+        {e.hud && !hidden && !e.private && <p className="text-[0.9375rem] text-optic">{e.hud}</p>}
         <Markdown
           remarkPlugins={[remarkGfm]}
           components={{

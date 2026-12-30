@@ -128,6 +128,20 @@ The brain icon in the top bar opens both.
 
 The memory follows ideas from [mem0](https://github.com/mem0ai/mem0) (single facts), [Letta](https://github.com/letta-ai/letta) (she edits it herself) and [SillyTavern](https://github.com/SillyTavern/SillyTavern)'s World Info (older entries come back by keyword). None of their code is used.
 
+## Local roleplay
+
+Pick **Local** in the model menu of the command bar to talk to a private character instead of E.D.I.T.H. It runs on your computer, for adult fiction between adults.
+
+- The first time, press **Download**. That fetches [KoboldCpp](https://github.com/LostRuins/koboldcpp) 1.126.2 (AGPL 3.0, 92 MB) and [Anubis Mini 8B](https://huggingface.co/TheDrummer/Anubis-Mini-8B-v1-GGUF) (Llama 3.3, 4.9 GB) into `.edith/roleplay`, and checks both against a known SHA-256. After that it works offline.
+- The pencil opens the character: a name, and who they are. `{{user}}` stands for your name. From then on, saying or typing only the name, such as "I want Mara", brings them up. "End scene", "back to work" or the cross brings E.D.I.T.H. back.
+- Velvet speaks the replies without the \*actions\*. The Intel Log shows all of it until you reload the page.
+- The character and the scene stay in `.edith/roleplay`, which git ignores. They never go into a prompt for Claude, or into her memory of you. The eraser starts a new scene. Commands, files and pictures don't work here: this model can only talk.
+- With **EMOTIONS** off, the choice is gone from the menu, its Intel Log entries are hidden, and the model stops at once.
+- Everyone in a scene is an adult. That is part of every prompt, and characters or messages that name a minor are refused. A VRM model of your own stays out of these scenes, because nobody can check its age.
+- KoboldCpp puts as much of the model on the graphics card as fits next to everything else, and leaves the rest to the processor. The memory is free again when you leave, and after 20 minutes without a message.
+- For another model, set `EDITH_ROLEPLAY_MODEL` in `.env` to a GGUF file of yours.
+- [SillyTavern](https://github.com/SillyTavern/SillyTavern) works with the same two parts, if you want its bigger interface. While Local is on, connect it as "Text Completion" with "KoboldCpp" to `http://127.0.0.1:5001`, with the key from `.edith/roleplay/password.txt`. `character.json` in that folder is a SillyTavern card, so it can go either way.
+
 ## Avatar
 
 **CORE / AVATAR** under the core puts a character in its place. The core is the default, and the HUD loads nothing of the avatar until you switch.

@@ -1,13 +1,16 @@
 import { stripMood, type Persona, type PersonaSet } from "@edith/shared/mood";
 import type { AttachmentProgress } from "@edith/shared/attachments";
 import type { BrainCancel, BrainPrompt, CoreServerMessage, VisionFrame } from "@edith/shared/protocol";
+import type { RoleplayServerMessage } from "@edith/shared/roleplay";
 import { TIERS } from "@edith/shared/routing";
 import type { TelemetryMessage } from "@edith/shared/telemetry";
 import { attachmentsSettled, getAttached, onProgress, takeAttached } from "../attachments/store";
+import { callsFor, endsScene } from "../roleplay/phrases";
 import { captureFrame, getFeed, isLive } from "../vision/feed";
 import { asksToLook } from "../vision/phrases";
 import {
   canCommand,
+  isRunning,
   getHud,
   patchExchange,
   pushFeed,
@@ -18,7 +21,7 @@ import {
   type Exchange,
 } from "./store";
 
-export type ServerMessage = CoreServerMessage | TelemetryMessage | AttachmentProgress;
+export type ServerMessage = CoreServerMessage | TelemetryMessage | AttachmentProgress | RoleplayServerMessage;
 
 /** For files that were sent without a word. */
 const LOOK_AT_FILES = "Look at what I attached.";
@@ -37,8 +40,18 @@ let wanted: Persona | null = null;
 /** Changes the HUD at once. The server follows, for replies from then on. */
 export function setPersona(persona: Persona) {
   wanted = persona;
-  setHud({ persona, mood: "SENTIENT_ROGUE", moodReason: "" });
+  // The server ends the local model by itself.
+  setHud({ persona, mood: "SENTIENT_ROGUE", moodReason: "", local: getHud().local && persona === "LIVELY" });
   sendMessage({ type: "persona.set", persona } satisfies PersonaSet);
+}
+
+/** From here on, commands go to the local roleplay model and not to Claude. */
+export function enterLocal() {
+  if (getHud().persona === "LIVELY" && sendMessage({ type: "roleplay.enter" })) setHud({ local: true });
+}
+export function leaveLocal() {
+  setHud({ local: false });
+  sendMessage({ type: "roleplay.leave" });
 }
 
 /** Lets other panels (drones, gate) share this socket. Returns an unsubscribe. */
@@ -60,13 +73,13 @@ function endRun() {
 }
 
 /** Marks a run as in progress, adding it if another window started it. */
-function track(id: string, prompt: string, persona = getHud().persona, attachments?: Exchange["attachments"]) {
+function track(id: string, prompt: string, persona = getHud().persona, attachments?: Exchange["attachments"], hers = false) {
   const { exchanges } = getHud();
   if (exchanges.some((e) => e.id === id)) {
     patchExchange(id, () => ({ status: "running", error: undefined, persona }));
     return;
   }
-  const added: Exchange = { id, prompt, attachments, text: "", hud: null, persona, status: "running", startedAt: Date.now() };
+  const added: Exchange = { id, prompt, attachments, text: "", hud: null, persona, private: hers, status: "running", startedAt: Date.now() };
   setHud({ exchanges: [...exchanges, added] });
 }
 
@@ -76,13 +89,17 @@ export function apply(msg: ServerMessage) {
       setHud({ operator: msg.operatorName, status: msg.status });
       pushFeed("system", "HUD server", "Connected");
       if (msg.status.state === "ready") pushFeed("system", "Claude Code", `Signed in, version ${msg.status.cliVersion ?? "unknown"}`);
+      if (getHud().local) sendMessage({ type: "roleplay.enter" });
       if (msg.activeRequestId) track(msg.activeRequestId, "Command already in progress");
       break;
     case "edith:mood":
       // Chosen while the server was away, so it does not know yet.
       if (wanted && wanted !== msg.persona && sendMessage({ type: "persona.set", persona: wanted } satisfies PersonaSet)) break;
       wanted = null;
-      setHud({ mood: msg.mood, moodReason: msg.reason, persona: msg.persona });
+      setHud({ mood: msg.mood, moodReason: msg.reason, persona: msg.persona, local: getHud().local && msg.persona === "LIVELY" });
+      break;
+    case "roleplay.status":
+      setHud({ roleplay: msg });
       break;
     case "status":
       setHud({ status: msg.status });
@@ -94,7 +111,7 @@ export function apply(msg: ServerMessage) {
       onProgress(msg);
       break;
     case "brain.start":
-      track(msg.requestId, msg.prompt, msg.persona);
+      track(msg.requestId, msg.prompt, msg.persona, undefined, msg.private);
       break;
     case "brain.route":
       setHud({ route: msg });
@@ -134,7 +151,8 @@ export function apply(msg: ServerMessage) {
     case "brain.result":
       patchExchange(msg.requestId, (e) => ({ status: "done", denied: msg.denied, hud: msg.hud, thought: msg.thought, mood: msg.mood, text: msg.text || (msg.hud ? "" : e.text) }));
       for (const { name, target } of msg.denied) pushFeed("error", `${name} not allowed`, target);
-      setHud({ sessionId: msg.sessionId });
+      // The local model has no session.
+      if (msg.sessionId) setHud({ sessionId: msg.sessionId });
       endRun();
       break;
     case "brain.error": {
@@ -204,6 +222,34 @@ export function connect(): () => void {
   };
 }
 
+/** Says something to the local model. Pictures and files stay out of it. */
+function submitLocal(said: string): boolean {
+  if (!said) return false;
+  if (endsScene(said)) {
+    leaveLocal();
+    setHud({ command: "" });
+    return true;
+  }
+  const id = crypto.randomUUID();
+  if (!canCommand(getHud()) || !sendMessage({ type: "roleplay.prompt", requestId: id, text: said })) return false;
+  setHud({ command: "" });
+  track(id, said, "LIVELY", undefined, true);
+  return true;
+}
+
+/** Calling the character by name brings them up. Null for any other command. */
+function callUp(said: string): boolean | null {
+  const { persona, roleplay } = getHud();
+  if (persona !== "LIVELY" || !roleplay?.character || !callsFor(said, roleplay.character)) return null;
+  // It must not end up at Claude either.
+  if (isRunning(getHud())) return false;
+  enterLocal();
+  if (!getHud().local) return false;
+  // Without the model, the strip above the command bar offers the download.
+  if (!submitLocal(said)) setHud({ command: "" });
+  return true;
+}
+
 /**
  * Sends the given text, or whatever is in the command bar. False if it could not be sent.
  * A camera or screen frame goes along when it is passed in, when "Attach vision frame" is on
@@ -212,6 +258,8 @@ export function connect(): () => void {
  */
 export function submitCommand(text?: string, frame?: VisionFrame): boolean {
   const hud = getHud();
+  const answer = hud.local ? submitLocal((text ?? hud.command).trim()) : callUp((text ?? hud.command).trim());
+  if (answer !== null) return answer;
   // A picture passed in is what the command is about.
   const files = frame ? [] : getAttached();
   const prompt = (text ?? hud.command).trim() || (files.length > 0 ? LOOK_AT_FILES : "");
@@ -253,5 +301,5 @@ export function cancelCommand() {
   const running = runningExchange(getHud());
   if (!running) return;
   const message: BrainCancel = { type: "brain.cancel", requestId: running.id };
-  sendMessage(message);
+  sendMessage(running.private ? { ...message, type: "roleplay.cancel" } : message);
 }

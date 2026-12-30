@@ -103,6 +103,8 @@ export interface BrainStart {
   prompt: string;
   /** How this reply is written. Turning the personality off does not change a reply that has begun. */
   persona: Persona;
+  /** From the local roleplay model. Claude never sees it. */
+  private?: true;
 }
 /** Which model answers, and why. Comes right after brain.start. */
 export interface BrainRoute {

@@ -20,7 +20,7 @@ export function Subtitles() {
   const speaking = useHud((s) => s.speaking);
   const still = useHud((s) => s.lowMotion);
   const hidden = useHud((s) => last !== undefined && last.status !== "error" && isLineHidden(last, s.persona));
-  const line = !last || (hidden && last.status === "running") ? "" : hidden && last.hud ? "The reply is in the Intel log." : lineOf(last);
+  const line = !last || (hidden && (last.private || last.status === "running")) ? "" : hidden && last.hud ? "The reply is in the Intel log." : lineOf(last);
   const thought = !hidden && last?.status !== "error" && last?.persona !== "TACTICAL" ? last?.thought : undefined;
   const [faded, setFaded] = useState(false);
   const failed = last?.status === "error";
@@ -33,7 +33,7 @@ export function Subtitles() {
   }, [last?.id, last?.status, line, thought, failed, speaking]);
 
   const running = last?.status === "running";
-  if (!last || (!line && !running)) return null;
+  if (!last || (!line && !running) || (hidden && last.private)) return null;
   return (
     <div
       role="status"

@@ -69,19 +69,20 @@ const rate = (bytes: number | null | undefined) => {
 /** Which model answers, and how hard this computer is working. */
 export function SystemPanel() {
   const route = useHud((s) => s.route);
+  const local = useHud((s) => s.local);
   const pick = useHud((s) => s.pick);
   const { cpu, ram } = useHud((s) => s.history);
   const t = useHud((s) => s.telemetry);
   return (
     <div className="flex flex-col gap-3.5">
-      <div title={route?.reason}>
+      <div title={local ? undefined : route?.reason}>
         <p className="hero truncate text-[0.9375rem] leading-tight tracking-[0.04em]">
-          <span className="text-ice">{pick ? "MANUAL" : "AUTO"}</span>
+          <span className="text-ice">{local || pick ? "MANUAL" : "AUTO"}</span>
           <span className="mx-1.5 text-slate-600">//</span>
-          {route ? TIERS[route.tier].badge.replace(/[[\]]/g, "") : pick ? TIERS[pick].pick : "STANDBY"}
+          {local ? "LOCAL MODEL" : route ? TIERS[route.tier].badge.replace(/[[\]]/g, "") : pick ? TIERS[pick].pick : "STANDBY"}
         </p>
         <p className="meta mt-1 truncate">
-          {route ? route.reason : pick ? "Chosen by you for the next command" : "Picks a model for each command"}
+          {local ? "Runs on this computer" : route ? route.reason : pick ? "Chosen by you for the next command" : "Picks a model for each command"}
         </p>
       </div>
       <Spark label="CPU" values={cpu} color="var(--color-ice)" />

@@ -10,6 +10,7 @@
     "./mood": "./mood.ts",
     "./mind": "./mind.ts",
     "./drones": "./drones.ts",
+    "./roleplay": "./roleplay.ts",
     "./routing": "./routing.ts",
     "./speech": "./speech.ts",
     "./telemetry": "./telemetry.ts",

@@ -42,5 +42,5 @@ export const lookOf = (s: { mood: Mood; persona: Persona }): MoodLook => (s.pers
 export const isLineHidden = (e: Exchange, persona: Persona) => persona === "TACTICAL" && e.persona === "LIVELY";
 
 /** The same for whole entries of the Intel Log that are about nothing else. */
-export const isEntryHidden = (e: Exchange, persona: Persona) =>
-  isLineHidden(e, persona) && (e.mood === "SEDUCTIVE" || GOOD_GIRL.test(e.prompt));
+export const isEntryHidden = (e: Exchange, persona: Persona): boolean =>
+  isLineHidden(e, persona) && (e.private === true || e.mood === "SEDUCTIVE" || GOOD_GIRL.test(e.prompt));

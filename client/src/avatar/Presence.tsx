@@ -10,11 +10,13 @@ const Avatar = lazy(() => import("./Avatar"));
 export function Presence() {
   const on = useHud((s) => s.avatar);
   const character = useHud((s) => s.character);
+  // Nobody knows how old the operator's own model is meant to be, so it stays out of private scenes.
+  const off = useHud((s) => s.local && s.character === "own");
   const { file, error } = useAvatarFile(on ? character : null);
   useEffect(() => {
     if (error) pushFeed("error", "Avatar", error);
   }, [error]);
-  if (!on || !file) return <OrbitalReticle />;
+  if (!on || !file || off) return <OrbitalReticle />;
   return (
     <Suspense fallback={<OrbitalReticle />}>
       <Avatar key={file.key} file={file} />

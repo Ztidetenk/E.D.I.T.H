@@ -16,8 +16,9 @@ const STATES: { label: string; on: Pill[] }[] = [
 export function CoreFooter() {
   const pill = useHud(pillOf);
   const route = useHud((s) => s.route);
+  const local = useHud((s) => s.local);
   const still = useHud((s) => s.lowMotion);
-  const auto = useHud((s) => s.pick === null);
+  const auto = useHud((s) => s.pick === null && !s.local);
   const mood = useHud((s) => (s.persona === "LIVELY" ? s.mood : null));
   const reason = useHud((s) => s.moodReason);
   const light = useHud((s) => lookOf(s).main);
@@ -43,10 +44,10 @@ export function CoreFooter() {
       <p className="hero pl-[0.42em] text-[2.375rem] leading-none font-medium! tracking-[0.42em]" aria-hidden>
         E.D.I.T.H.
       </p>
-      <p className="micro mt-3" title={route?.reason}>
+      <p className="micro mt-3" title={local ? undefined : route?.reason}>
         Stark AR core <span className="mx-1 text-slate-600">//</span> Route:{" "}
         <span className="text-ice-soft">
-          <Decrypt text={route ? TIERS[route.tier].badge : "AUTO"} />
+          <Decrypt text={local ? "LOCAL" : route ? TIERS[route.tier].badge : "AUTO"} />
         </span>
       </p>
       <ul className="mt-3 flex items-center gap-1" aria-label="State">

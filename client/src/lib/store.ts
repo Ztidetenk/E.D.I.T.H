@@ -4,6 +4,7 @@ import type { AttachmentKind } from "@edith/shared/attachments";
 import type { Mood, Persona } from "@edith/shared/mood";
 import type { LinkStatus } from "@edith/shared/protocol";
 import type { BrainRoute } from "@edith/shared/protocol";
+import type { RoleplayStatus } from "@edith/shared/roleplay";
 import { isTier, type Tier } from "@edith/shared/routing";
 import type { TelemetryMessage } from "@edith/shared/telemetry";
 
@@ -29,6 +30,8 @@ export interface Exchange {
   mood?: Mood;
   /** Whether the reply was written with her personality on. Not set for protocols. */
   persona?: Persona;
+  /** From the local roleplay model. */
+  private?: boolean;
   status: "running" | "done" | "error" | "cancelled";
   error?: string;
   /** Tool calls that did not run, because the operator said no or nobody answered. */
@@ -74,6 +77,10 @@ export interface HudState {
   listening: boolean;
   /** True while E.D.I.T.H. talks. Set by the voice module. */
   speaking: boolean;
+  /** Commands go to the local roleplay model instead of Claude. Never on after a reload. */
+  local: boolean;
+  /** null until the server says. */
+  roleplay: RoleplayStatus | null;
   mood: Mood;
   /** Why she is in that mood. */
   moodReason: string;
@@ -154,6 +161,8 @@ let state: HudState = {
   feed: [],
   listening: false,
   speaking: false,
+  local: false,
+  roleplay: null,
   mood: "SENTIENT_ROGUE",
   moodReason: "",
   persona: "LIVELY",
@@ -255,7 +264,9 @@ export function openTerminalDeck(droneId?: string) {
 
 export const runningExchange = (s: HudState) => s.exchanges.find((e) => e.status === "running");
 export const isRunning = (s: HudState) => runningExchange(s) !== undefined;
-export const canCommand = (s: HudState) => s.link === "open" && s.status?.state === "ready" && !isRunning(s);
+const localReady = ({ roleplay }: HudState) =>
+  roleplay !== null && roleplay.character !== null && roleplay.state !== "absent" && roleplay.state !== "downloading";
+export const canCommand = (s: HudState) => s.link === "open" && (s.local ? localReady(s) : s.status?.state === "ready") && !isRunning(s);
 
 export type Pill = "CONNECTING" | "OFFLINE" | "ONLINE" | "LISTENING" | "ANALYZING" | "EXECUTING" | "SPEAKING" | "ERROR";
 export function pillOf(s: HudState): Pill {
