@@ -5,6 +5,7 @@ import Counter from "@/components/reactbits/Counter";
 import { setPersona } from "../lib/link";
 import { flip, glassOpacity, pillOf, setHud, setOpacity, useHud, type Mode, type Pill } from "../lib/store";
 import { AllowedControl } from "../gate";
+import { MindControl } from "../mind";
 import { Decrypt, Popover } from "./ui";
 
 export const PILL_COLOR: Record<Pill, string> = {
@@ -212,6 +213,7 @@ export function TopBar() {
           >
             <Gauge />
           </button>
+          <MindControl />
           <AllowedControl />
           <GlassControl />
         </div>

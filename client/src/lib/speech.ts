@@ -1,3 +1,4 @@
+import { takeMemories } from "@edith/shared/mind";
 import { stripMood, takeThought } from "@edith/shared/mood";
 import { withoutSounds } from "@edith/shared/speech";
 
@@ -41,12 +42,12 @@ export function unspokenLine(reply: { hud?: string | null; text?: string }, spok
 
 /** The full reply for the Intel Log, without the mood, her inner monologue and the <hud> markup itself. */
 export function stripHudTags(reply: string): string {
-  return takeThought(stripMood(reply))
+  return takeThought(stripMood(takeMemories(reply).text))
     .text
     .replace(HUD_TAG, (_, line: string) => withoutSounds(line))
     .replace(/<\/?hud>/gi, "")
     // A tag still arriving at the end of a stream.
     .replace(/<mood>[^<]*(?:<\/?\w*)?$/i, "")
-    .replace(/<\/?(?:h?u?d?|mo?o?d?|th?o?u?g?h?t?)$/i, "")
+    .replace(/<\/?(?:h?u?d?|mo?o?d?|th?o?u?g?h?t?|re?m?e?m?b?e?r?|fo?r?g?e?t?)$/i, "")
     .trim();
 }

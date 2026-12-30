@@ -8,6 +8,7 @@
     "./attachments": "./attachments.ts",
     "./gate": "./gate.ts",
     "./mood": "./mood.ts",
+    "./mind": "./mind.ts",
     "./drones": "./drones.ts",
     "./routing": "./routing.ts",
     "./speech": "./speech.ts",

@@ -1,7 +1,12 @@
+import { fileURLToPath } from "node:url";
+
 /**
  * Claude Code downloads the skills and plugins that are on in the operator's claude.ai account by itself.
  * These settings only decide how E.D.I.T.H. gets to see them.
  */
+
+/** Skills that come with E.D.I.T.H., as a Claude Code plugin. */
+export const SKILL_PACK = fileURLToPath(new URL("../skills", import.meta.url));
 
 /**
  * They need the Claude apps, their browser or a cloud machine, so here they could only lead her astray.

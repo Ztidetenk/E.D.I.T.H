@@ -115,6 +115,19 @@ Claude only gets a letter for each mood, because it kept writing the names into 
 
 The rules are in `server/src/moodEngine.ts`. The mood is sent as a note in front of your command, because the processes that are kept ready have started before it is known. Colours and pace are in `client/src/lib/mood.ts`. The browser's voices use the rate and pitch in `client/src/voice/speech.ts`. Velvet has a clip for each mood, used in `server/src/speech/qwen.ts`. The small voices use `DELIVERY` in `server/src/speech/kokoro.ts`: the model has no pitch setting, so the audio plays slightly faster or slower instead, in smaller steps.
 
+## Memory and characters
+
+The brain icon in the top bar opens both.
+
+- **Memory**: E.D.I.T.H. keeps facts about you, such as names, tastes, plans and how you want things done. They outlive every conversation. She notes them herself as you talk, or say "remember that ..." and "forget that ...". The panel lists all of them, with a button to forget each one, and lets you add your own. The Intel Feed shows what she kept or dropped.
+- Everything is in `.edith/memory.json` in your home folder. It never goes into this repository. As with everything you tell her, Claude reads it. Passwords, keys and card numbers are turned down.
+- She always knows the 40 newest facts. Older ones come back when your command shares a word with them.
+- She writes `<remember>` and `<forget>` tags at the end of a reply, which the server takes out (`server/src/mind`). So remembering costs no extra model run.
+- **Characters**: 18 voices from [agent-personalities](https://github.com/kopon1/agent-personalities), such as the noir detective or the stoic butler. Click one, or say "talk like a noir detective" and "be yourself again". A character changes what she says aloud and her inner monologue. Her knowledge, her work and the sound of her voice stay the same. With EMOTIONS off, she plays none.
+- To add your own character, put a Markdown file into `server/characters` and restart.
+
+The memory follows ideas from [mem0](https://github.com/mem0ai/mem0) (single facts), [Letta](https://github.com/letta-ai/letta) (she edits it herself) and [SillyTavern](https://github.com/SillyTavern/SillyTavern)'s World Info (older entries come back by keyword). None of their code is used.
+
 ## Avatar
 
 **CORE / AVATAR** under the core puts a character in its place. The core is the default, and the HUD loads nothing of the avatar until you switch.
@@ -181,6 +194,7 @@ E.D.I.T.H. has the skills and plugins that are switched on in your claude.ai acc
 
 - She picks a fitting skill herself. To be sure, name it: "use your pdf skill ...", or `/anthropic-skills:pdf ...`.
 - Making or changing documents, and work in connected apps such as Instagram or Figma, goes to Opus. Other tasks such as "draft" or "plan" go to Sonnet, which can also use skills but not connected apps.
+- Six more come with E.D.I.T.H., in `server/skills`: four working habits from elizaOS for finding causes, checking results and reading numbers, and two for clear writing from airi.
 - Skills that need the Claude apps or a cloud machine are switched off for her commands. The list is in `server/src/skills.ts`.
 - With Haiku picked on the HUD, she has no skills.
 

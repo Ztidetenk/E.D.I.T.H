@@ -1,4 +1,5 @@
 import { tidySounds, withoutSounds } from "@edith/shared/speech";
+import { takeMemories } from "@edith/shared/mind";
 import { lastMood, type Mood, stripMood, takeThought } from "@edith/shared/mood";
 import type { BrainEvent, BrainResult } from "@edith/shared/protocol";
 
@@ -21,6 +22,8 @@ export class StreamReader {
   loginRejected = false;
   /** Every skill that Claude Code found, from system/init. */
   skills: string[] = [];
+  /** What she wants to keep or drop, from the whole reply. */
+  memories: { remember: string[]; forget: number[] } = { remember: [], forget: [] };
   #toolsRunning = new Set<string>();
   #requestId: string;
   #sessionId = "";
@@ -127,7 +130,9 @@ export class StreamReader {
         this.loginRejected = false;
         this.#answers.push(text);
       }
-      const { thought, ...answer } = splitHud(this.#answers.join("\n\n"));
+      const { text: reply, ...memories } = takeMemories(this.#answers.join("\n\n"));
+      this.memories = memories;
+      const { thought, ...answer } = splitHud(reply);
       const errors = Array.isArray(message.errors) ? message.errors.filter((e) => typeof e === "string") : [];
       this.result = {
         isError,

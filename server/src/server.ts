@@ -23,6 +23,9 @@ import { Hub, type Message } from "./hub.ts";
 import { LinkMonitor } from "./linkMonitor.ts";
 import type { ServerModule } from "./modules.ts";
 import { Bond } from "./bond.ts";
+import { Characters } from "./mind/characters.ts";
+import { connectMind, Mind } from "./mind/index.ts";
+import { Memory } from "./mind/memory.ts";
 import { MoodEngine } from "./moodEngine.ts";
 import { pruneFrames } from "./visionFrames.ts";
 
@@ -49,6 +52,7 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
   const conversationFile = config.conversationFile ?? path.join(homedir(), ".edith", "conversation.json");
   const home = path.dirname(conversationFile);
   const mood = new MoodEngine(broadcast, path.join(home, "persona.json"), new Bond(path.join(home, "bond.json")));
+  const mind = new Mind(new Memory(path.join(home, "memory.json")), new Characters(path.join(home, "character.json")));
   const brain: EdithBrain = new EdithBrain(
     link,
     config.workdir,
@@ -57,7 +61,12 @@ export async function startServer(config: Config, modules: ServerModule[]): Prom
     undefined,
     new Conversation(conversationFile, config.workdir),
     mood,
+    mind,
   );
+  connectMind(mind, hub, () => {
+    brain.dropSpares();
+    brain.prepare();
+  });
 
   app.get("/api/status", (_req, res) => void res.json(link.status));
   hub.onConnect((client) => {

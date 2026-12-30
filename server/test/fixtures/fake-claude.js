@@ -9,7 +9,7 @@ const print = (value) => process.stdout.write(JSON.stringify(value) + "\n");
 if (args[0] === "--version") {
   console.log("2.1.358 (Claude Code)");
 } else if (args[0] === "--help") {
-  console.log(scenario === "no-bare" ? "  --bare   Minimal mode\n  --no-bare   Full mode" : "  --bare   Minimal mode");
+  console.log(scenario === "no-bare" ? "  --bare   Minimal mode\n  --no-bare   Full mode" : "  --bare   Minimal mode\n  --system-prompt-snapshot <on|off>   Record");
 } else if (args[0] === "auth") {
   const loggedIn = scenario !== "logged-out";
   print({ loggedIn, authMethod: loggedIn ? "claude.ai" : "none", apiProvider: "firstParty" });
@@ -58,7 +58,8 @@ if (args[0] === "--version") {
     delta("complete.</hud>\n");
     const thought = asked === "muse" ? "<thought>He'd be lost.</thought>\n" : "";
     if (thought) delta(thought);
-    delta(`You said ${asked}`);
-    print({ type: "result", subtype: "success", is_error: false, session_id, duration_ms: 5, result: `<hud>Scan complete.</hud>\n${thought}You said ${asked}` });
+    const memory = asked === "I like tea" ? "\n<remember>Likes tea</remember>" : "";
+    delta(`You said ${asked}${memory}`);
+    print({ type: "result", subtype: "success", is_error: false, session_id, duration_ms: 5, result: `<hud>Scan complete.</hud>\n${thought}You said ${asked}${memory}` });
   }
 }
