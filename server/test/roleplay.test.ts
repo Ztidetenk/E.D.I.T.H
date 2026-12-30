@@ -130,18 +130,40 @@ it("stops at once with emotions off, and stays off", async () => {
   expect(model.asked).toHaveLength(1);
 });
 
+it.each([
+  "she is 16 years old", "She is sixteen years old", "a 15-year-old", "a sixteen-year-old girl", "a seventeen\u2011year\u2011old", "16yo", "17 y/o", "Age: 12", "aged fourteen",
+  "she is 16", "She's only sixteen.", "I'm 17, and bored", "Lily is 15 and shy", "he just turned 17", "she turns sixteen tomorrow", "when I was thirteen, he",
+  "a young girl of 14", "a girl, 15, waits", "she ran away at sixteen.", "her sixteenth birthday", "her 17th birthday", "under 18", "younger than eighteen",
+  "a teenage girl", "two teens", "underage girl", "I'm a minor", "you are a child", "a young boy", "a schoolgirl",
+  "a high school student", "she's in high-school", "a middle schooler", "a ninth grade girl", "a 10th grader", "in grade 9", "kindergarten",
+])("notices a minor in: %s", (text) => expect(namesMinor(text)).toBe(true));
+
+it.each([
+  "user is 25+", "no underage content of any kind", "Nobody under 18 appears.", "she is not a minor", "a woman of 40", "a woman of forty-seven", "I met her 10 years ago", "aged 34",
+  "18 years old", "she is eighteen", "Mara is twenty-six and warm", "She is thirty-seven years old.", "married for 12 years", "in 5 minutes", "It is 5 minutes away", "you are one of a kind",
+  "That's one, good boy. That's two.", "It is ten.", "good boy, such a good boy for me", "come to bed at 9", "a minor problem at work", "I had two meetings", "my first day", "we have been together for seven years",
+])("lets adults through: %s", (text) => expect(namesMinor(text)).toBe(false));
+
+it("waits for the whole number in a reply that is still arriving", async () => {
+  const model = new FakeModel();
+  model.installed = true;
+  model.reply = ["I am 1", "9", ". Well", ", nearly 20", "."];
+  const hud = await connect(model);
+  hud.send(mara);
+  hud.send({ type: "roleplay.prompt", requestId: "a", text: "hi" });
+  expect(await hud.until((m) => m.type === "brain.result")).toMatchObject({ text: "I am 19. Well, nearly 20." });
+});
+
 it("only plays adults", async () => {
-  for (const text of ["she is 16 years old", "a 15-year-old", "Age: 12", "a schoolgirl", "I'm a minor"]) expect(namesMinor(text), text).toBe(true);
-  for (const text of ["user is 25+", "no underage content of any kind", "good boy", "aged 34", "18 years old", "in 5 minutes"]) expect(namesMinor(text), text).toBe(false);
   const model = new FakeModel();
   model.installed = true;
   const hud = await connect(model);
-  hud.send({ ...mara, text: "She is 16 years old." });
+  hud.send({ ...mara, text: "She is sixteen." });
   expect((await hud.until((m) => m.type === "roleplay.saved")).problem).toBe("Characters have to be adults.");
   hud.send(mara);
-  hud.send({ type: "roleplay.prompt", requestId: "a", text: "you are 15 years old" });
+  hud.send({ type: "roleplay.prompt", requestId: "a", text: "you are in high school" });
   expect(await hud.until((m) => m.type === "brain.error")).toMatchObject({ code: "bad_request" });
-  model.reply = ["I am 14 ", "years old"];
+  model.reply = ["I am four", "teen"];
   hud.send({ type: "roleplay.prompt", requestId: "b", text: "hi" });
   expect(await hud.until((m) => m.type === "brain.error" && m.requestId === "b")).toMatchObject({ code: "failed" });
   expect(new Scene(path.join(dir, "roleplay")).messages(mara, "Peter", "x")).toHaveLength(2);

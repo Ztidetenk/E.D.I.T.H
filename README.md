@@ -137,7 +137,7 @@ Pick **Local** in the model menu of the command bar to talk to a private charact
 - Velvet speaks the replies without the \*actions\*. The Intel Log shows all of it until you reload the page.
 - The character and the scene stay in `.edith/roleplay`, which git ignores. They never go into a prompt for Claude, or into her memory of you. The eraser starts a new scene. Commands, files and pictures don't work here: this model can only talk.
 - With **EMOTIONS** off, the choice is gone from the menu, its Intel Log entries are hidden, and the model stops at once.
-- Everyone in a scene is an adult. That is part of every prompt, and characters or messages that name a minor are refused. A VRM model of your own stays out of these scenes, because nobody can check its age.
+- Everyone in a scene is an adult. That is part of every prompt, and characters, messages and replies with an age under 18, a school grade or the like are refused. The check is strict, so it can stop a harmless sentence too. A VRM model of your own stays out of these scenes, because nobody can check its age.
 - KoboldCpp puts as much of the model on the graphics card as fits next to everything else, and leaves the rest to the processor. The memory is free again when you leave, and after 20 minutes without a message.
 - For another model, set `EDITH_ROLEPLAY_MODEL` in `.env` to a GGUF file of yours.
 - [SillyTavern](https://github.com/SillyTavern/SillyTavern) works with the same two parts, if you want its bigger interface. While Local is on, connect it as "Text Completion" with "KoboldCpp" to `http://127.0.0.1:5001`, with the key from `.edith/roleplay/password.txt`. `character.json` in that folder is a SillyTavern card, so it can go either way.

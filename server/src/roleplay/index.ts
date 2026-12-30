@@ -2,7 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { MoodMessage } from "@edith/shared/mood";
 import type { BrainErrorCode, BrainEvent } from "@edith/shared/protocol";
-import { namesMinor, type RoleplayCharacter, type RoleplaySaved, type RoleplayStatus } from "@edith/shared/roleplay";
+import { namesMinor, type RoleplayCharacter, type RoleplaySaved, type RoleplayStatus, wholeSentences } from "@edith/shared/roleplay";
 import type { ServerModule } from "../modules.ts";
 import { Kobold, type LocalModel } from "./kobold.ts";
 import { aloud, Scene } from "./scene.ts";
@@ -109,13 +109,15 @@ export function roleplayModule(home = HOME, given?: LocalModel): ServerModule {
           scene.messages(character, config.operatorName, said),
           (text) => {
             reply += text;
-            strayed ||= namesMinor(reply);
+            strayed ||= namesMinor(wholeSentences(reply));
             if (strayed) abort.abort();
             else if (!abort.signal.aborted) emit({ type: "brain.delta", requestId, text });
           },
           abort.signal,
         );
         reply = reply.trim();
+        strayed = namesMinor(reply);
+        if (strayed) throw new Error("Not an adult scene.");
         if (!reply) throw new Error("The local model gave no answer.");
         scene.add(said, reply);
         emit({ type: "brain.result", requestId, sessionId: "", hud: aloud(reply) || null, mood: "SEDUCTIVE", text: reply, denied: [], durationMs: Date.now() - began });
