@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Mood } from "@edith/shared/mood";
 import { type NaturalVoiceId, speakable, withoutSounds } from "@edith/shared/speech";
-import { type LoadSynthesizer, trimSilence } from "./synthesizer.ts";
+import { type LoadSynthesizer, shortenPauses, trimSilence } from "./synthesizer.ts";
 
 const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
 const STYLE_SIZE = 256;
@@ -85,7 +85,7 @@ export const loadKokoro: LoadSynthesizer = async (cacheDir, onPercent) => {
       const { mix, speed } = RECIPES[voice];
       const accent = Object.keys(mix)[0] as "af_heart";
       const spoken = await tts.generate(text, { voice: accent, speed: (speed * rate) / pitch });
-      return new Uint8Array(new (RawAudio as AudioClass)(trimSilence(spoken.audio, /[.!?]["')]*\s*$/.test(text)), Math.round(RATE * pitch)).toWav());
+      return new Uint8Array(new (RawAudio as AudioClass)(shortenPauses(trimSilence(spoken.audio, /[.!?]["')]*\s*$/.test(text)), mood), Math.round(RATE * pitch)).toWav());
     },
   };
 };

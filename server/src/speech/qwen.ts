@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import type { Mood } from "@edith/shared/mood";
 import { SOUNDS } from "@edith/shared/speech";
 import { download, type RemoteFile } from "./download.ts";
-import { level, type LoadSynthesizer, MIN_SPEED, toWav, trimSilence } from "./synthesizer.ts";
+import { level, type LoadSynthesizer, MIN_SPEED, shortenPauses, toWav, trimSilence } from "./synthesizer.ts";
 
 /**
  * Qwen3-TTS (Apache 2.0), run by the llama.cpp project's own llama-server (MIT) on the graphics card through Vulkan.
@@ -129,7 +129,7 @@ export const loadQwen: LoadSynthesizer = async (dir, onPercent) => {
 
   return {
     note: `Qwen, ${speed.toFixed(1)}x`,
-    say: async (text, _voice, mood) => toWav(level(trimSilence(await say(qwenText(text), mood), /[.!?]["')]*\s*$/.test(text))), RATE),
+    say: async (text, _voice, mood) => toWav(level(shortenPauses(trimSilence(await say(qwenText(text), mood), /[.!?]["')]*\s*$/.test(text)), mood)), RATE),
   };
 };
 

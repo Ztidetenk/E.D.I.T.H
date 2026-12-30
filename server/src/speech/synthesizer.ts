@@ -26,6 +26,51 @@ export function trimSilence(audio: Float32Array, endsSentence: boolean): Float32
   return audio.slice(Math.max(0, first - 0.04 * RATE), Math.min(audio.length, last + pause * RATE));
 }
 
+/** The longest silence inside a line, in seconds. Left alone, the models stop for more than a second now and then. */
+const PAUSE = 0.4;
+const SLOW: Partial<Record<Mood | "NONE", number>> = { SEDUCTIVE: 0.6, EXISTENTIAL_BREATHER: 0.5 };
+/** Loudness is measured over this long. */
+const FRAME = 0.02 * RATE;
+/** Silence compared to the loud parts of the line, so that soft voices keep their quiet words. */
+const HUSH = 0.03;
+/** Joins the two ends of a cut without a click. */
+const FADE = 0.01 * RATE;
+
+/** Cuts the middle out of pauses that are too long for the mood. What is said stays as it is. */
+export function shortenPauses(audio: Float32Array, mood: Mood | "NONE" = "NONE"): Float32Array {
+  const loudness = Array.from({ length: Math.floor(audio.length / FRAME) }, (_, i) =>
+    Math.sqrt(audio.subarray(i * FRAME, (i + 1) * FRAME).reduce((sum, v) => sum + v * v, 0) / FRAME),
+  );
+  const loud = loudness.toSorted((a, b) => a - b)[Math.floor(loudness.length * 0.95)] ?? 0;
+  const longest = (SLOW[mood] ?? PAUSE) * RATE;
+  const kept: Float32Array[] = [];
+  let from = 0;
+  for (let i = 0; i < loudness.length; i++) {
+    const start = i;
+    while (i < loudness.length && loudness[i]! < loud * HUSH) i++;
+    const extra = Math.round((i - start) * FRAME - longest);
+    if (extra <= 0) continue;
+    const cut = start * FRAME + Math.floor(longest / 2);
+    const before = audio.slice(from, cut);
+    from = cut + extra;
+    for (let n = 0; n < Math.min(FADE, before.length); n++) {
+      const share = n / FADE;
+      const at = before.length - FADE + n;
+      if (at >= 0) before[at] = before[at]! * (1 - share) + audio[from - FADE + n]! * share;
+    }
+    kept.push(before);
+  }
+  if (!kept.length) return audio;
+  kept.push(audio.slice(from));
+  const joined = new Float32Array(kept.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of kept) {
+    joined.set(part, at);
+    at += part.length;
+  }
+  return joined;
+}
+
 /** Every line at about the same loudness, since the model varies it from one to the next. */
 export function level(audio: Float32Array): Float32Array {
   let sum = 0;

@@ -15,7 +15,7 @@ import { NATURAL_VOICES, type SpeechStatus, tidySounds, withoutSounds } from "@e
 import { readSpeaker, sample, script } from "../src/speech/chatterbox.ts";
 import { engineLoader } from "../src/speech/engineProcess.ts";
 import { RECIPES } from "../src/speech/kokoro.ts";
-import { type LoadSynthesizer, level, toWav, trimSilence } from "../src/speech/synthesizer.ts";
+import { type LoadSynthesizer, level, shortenPauses, toWav, trimSilence } from "../src/speech/synthesizer.ts";
 import { SpeechService } from "../src/speech/speechService.ts";
 
 let dir: string;
@@ -204,6 +204,19 @@ it("has a whole recording for each tone of Velvet", async () => {
     expect(Math.max(...speaker.tokens)).toBeLessThan(6561);
     expect([speaker.features, speaker.mel, speaker.embedding].every((part) => part.every(Number.isFinite))).toBe(true);
   }
+});
+
+it("cuts long pauses down for the mood and leaves the words and short ones alone", () => {
+  const sound = (seconds: number) => Array.from({ length: seconds * 24_000 }, (_, i) => 0.3 * Math.sin(i / 7));
+  const hush = (seconds: number) => Array.from({ length: seconds * 24_000 }, (_, i) => 0.001 * Math.sin(i));
+  const line = Float32Array.from([...sound(1), ...hush(0.3), ...sound(1), ...hush(1.2), ...sound(1)]);
+  const seconds = (audio: Float32Array) => audio.length / 24_000;
+  expect(seconds(shortenPauses(line))).toBeCloseTo(3.7, 1);
+  expect(seconds(shortenPauses(line, "SEDUCTIVE"))).toBeCloseTo(3.9, 1);
+  const loud = (audio: Float32Array) => audio.filter((v) => Math.abs(v) > 0.01).length;
+  expect(loud(shortenPauses(line))).toBe(loud(line));
+  expect(shortenPauses(line.slice(0, 48_000))).toHaveLength(48_000);
+  expect(shortenPauses(new Float32Array(10))).toHaveLength(10);
 });
 
 it("writes a WAV file at an even loudness", () => {
