@@ -1,19 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { chipName, DETAIL, Pacer, rendering } from "../lib/frameRate";
+import { lookOf, type MoodLook, PLAIN_LOOK } from "../lib/mood";
 import { getHud, pillOf, reticle } from "../lib/store";
 
-const CYAN = new THREE.Color("#38bdf8");
-const TEAL = new THREE.Color("#2dd4bf");
-const OPTIC = new THREE.Color("#e0f2fe");
 const CRIMSON = new THREE.Color("#ef4444");
 const WHITE = new THREE.Color("#ffffff");
 
 /** The shaders write to the screen directly, so they need the colours as the screen shows them. */
 const screen = (c: THREE.Color) => c.clone().convertLinearToSRGB();
-const S_CYAN = screen(CYAN);
-const S_TEAL = screen(TEAL);
-const S_OPTIC = screen(OPTIC);
+
+/** What a dot is made of: how much of the mood's main, accent and hot colour. The mood itself is one uniform. */
+const MAIN = new THREE.Color(1, 0, 0);
+const ACCENT = new THREE.Color(0, 1, 0);
+const HOT = new THREE.Color(0, 0, 1);
+
+/** The colours of a look, ready for the shaders. Made once for each look. */
+const COLORS = new Map<MoodLook, Record<"main" | "accent" | "hot" | "aura", THREE.Color>>();
+function colorsOf(look: MoodLook) {
+  let colors = COLORS.get(look);
+  if (!colors) {
+    const [main, accent, hot, aura] = [look.main, look.accent, look.hot, look.aura].map((c) => screen(new THREE.Color(c)));
+    COLORS.set(look, (colors = { main: main!, accent: accent!, hot: hot!, aura: aura! }));
+  }
+  return colors;
+}
 const S_CRIMSON = screen(CRIMSON);
 
 const PARTICLES = 3900;
@@ -29,7 +40,7 @@ const DETAIL_KEY = "edith.detail";
 
 /** A soft round glow, so that no particle ever shows as a square. It fills its
  * square, because the clear rim around a dot costs as much to draw as the dot. */
-function glowTexture(): THREE.Texture {
+export function glowTexture(): THREE.Texture {
   const size = 128;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
@@ -51,6 +62,7 @@ function glowTexture(): THREE.Texture {
  */
 const MOTION = /* glsl */ `
   uniform float uTime, uBreath, uLevel, uVoice, uWave, uWaveGain, uSpread;
+  uniform mat3 uPalette;
   attribute float aSeed;
   varying float vHeat;
   vec3 drift(vec3 p) {
@@ -85,7 +97,7 @@ const pointsVertex = /* glsl */ `
   void main() {
     vec4 view = modelViewMatrix * vec4(drift(position), 1.0);
     float depth = smoothstep(-1.5, 1.4, view.z + length((modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz));
-    vColor = aColor;
+    vColor = uPalette * aColor;
     vShine = (0.65 + 0.35 * sin(uTime * (0.6 + aSeed * 1.6) + aSeed * 60.0)) * mix(0.28, 1.0, depth) + vHeat * 0.8;
     gl_PointSize = aSize * 0.7 * uScale * (1.0 + vHeat * 0.5) / -view.z;
     gl_Position = projectionMatrix * view;
@@ -117,7 +129,7 @@ const linksVertex = /* glsl */ `
     float depth = smoothstep(-1.5, 1.4, view.z + length((modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz));
     // Each link fades in and out in its own time, so the constellation keeps changing.
     float life = smoothstep(-0.35, 0.6, sin(uTime * (0.16 + fract(aLink * 7.0) * 0.3) + aLink * 90.0));
-    vColor = aColor;
+    vColor = uPalette * aColor;
     gl_Position = projectionMatrix * view;
     vShine = (life * mix(0.15, 1.0, depth) + vHeat * 0.6) * inside(gl_Position);
   }
@@ -213,9 +225,9 @@ function buildCore() {
   };
   const shade = (r: number) => {
     const roll = random();
-    // White hot in the middle, cyan further out, with teal scattered through.
-    if (roll < 0.62 - r * 0.6) return S_OPTIC;
-    return roll > 0.8 ? S_TEAL : roll > 0.72 ? S_OPTIC : S_CYAN;
+    // Hot in the middle, the main colour further out, with the accent scattered through.
+    if (roll < 0.62 - r * 0.6) return HOT;
+    return roll > 0.8 ? ACCENT : roll > 0.72 ? HOT : MAIN;
   };
 
   // The nodes that the constellation links join up.
@@ -265,13 +277,13 @@ function geometry(attributes: Record<string, [number[], number]>) {
 
 const HEART = 1.05;
 const RINGS = [
-  { radius: 1.24, tilt: 1.2, lean: 0.34, color: S_CYAN, pace: 0.42, satellites: [0, 2.3] },
-  { radius: 1.34, tilt: 1.36, lean: -0.5, color: S_TEAL, pace: -0.3, satellites: [0] },
-  { radius: 1.46, tilt: 1.28, lean: 0.06, color: S_OPTIC, pace: 0.2, satellites: [0, 3.6] },
-];
+  { radius: 1.24, tilt: 1.2, lean: 0.34, color: "main", pace: 0.42, satellites: [0, 2.3] },
+  { radius: 1.34, tilt: 1.36, lean: -0.5, color: "accent", pace: -0.3, satellites: [0] },
+  { radius: 1.46, tilt: 1.28, lean: 0.06, color: "hot", pace: 0.2, satellites: [0, 3.6] },
+] as const;
 
 /** Where an element sits once its entrance animation is over. */
-function restingBox(el: HTMLElement) {
+export function restingBox(el: HTMLElement) {
   let x = 0;
   let y = 0;
   for (let at: HTMLElement | null = el; at; at = at.offsetParent as HTMLElement | null) {
@@ -308,6 +320,10 @@ function start(host: HTMLElement): () => void {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 40);
   const glow = glowTexture();
+  /** The colours and movement as they are now, on their way to those of the mood. */
+  const first = colorsOf(PLAIN_LOOK);
+  const shade = { main: first.main.clone(), accent: first.accent.clone(), hot: first.hot.clone(), aura: first.aura.clone() };
+  const feel = { ...PLAIN_LOOK };
 
   const shared = {
     uTime: { value: 0 },
@@ -320,6 +336,7 @@ function start(host: HTMLElement): () => void {
     uScale: { value: 1 },
     uGain: { value: 1 },
     uGlow: { value: glow },
+    uPalette: { value: new THREE.Matrix3() },
     uTint: { value: S_CRIMSON.clone() },
     uTintMix: { value: 0 },
   };
@@ -349,15 +366,15 @@ function start(host: HTMLElement): () => void {
     return { mesh, uniforms };
   };
   // Light held inside the core, and the air glowing around it.
-  const aura = sprite(S_CYAN, 3.2, 0.2);
-  const heart = sprite(S_OPTIC, HEART, 0.3);
+  const aura = sprite(shade.aura, 3.2, 0.2);
+  const heart = sprite(shade.hot, HEART, 0.3);
 
   const rings = RINGS.map(({ radius, tilt, lean, color, pace, satellites }) => {
     const uniforms = {
       uRadius: { value: radius },
       uHead: { value: radius * 9 },
       uDirection: { value: Math.sign(pace) },
-      uColor: { value: color },
+      uColor: { value: shade[color] },
       uTint: shared.uTint,
       uTintMix: shared.uTintMix,
       uGain: { value: 1 },
@@ -374,7 +391,7 @@ function start(host: HTMLElement): () => void {
     );
     ring.rotation.set(tilt, 0, lean, "ZXY");
     const moons = satellites.map((offset, i) => {
-      const moon = sprite(i ? S_CYAN : WHITE, i ? 0.035 : 0.07, i ? 0.7 : 1);
+      const moon = sprite(i ? shade.main : WHITE, i ? 0.035 : 0.07, i ? 0.7 : 1);
       ring.add(moon.mesh);
       return { moon, offset };
     });
@@ -385,7 +402,7 @@ function start(host: HTMLElement): () => void {
   const far: Cloud = { position: [], color: [], size: [], seed: [] };
   for (let i = 0; i < 260; i++) {
     far.position.push((random() - 0.5) * 13, (random() - 0.5) * 7.5, -1.5 - random() * 4);
-    far.color.push(S_CYAN.r, S_CYAN.g, S_CYAN.b);
+    far.color.push(MAIN.r, MAIN.g, MAIN.b);
     far.size.push(0.014 + 0.02 * random());
     far.seed.push(random());
   }
@@ -461,6 +478,9 @@ function start(host: HTMLElement): () => void {
   let work = 0;
   let wave = 0;
   let breath = 0;
+  /** Where in a breath the core is. Kept apart, so that a new pace does not make it jump. */
+  let lungs = 0;
+  let look = lookOf(getHud());
   let arrive = getHud().booted || getHud().lowMotion ? 1 : 0;
   let shock = 0;
   let wasBusy = false;
@@ -485,6 +505,18 @@ function start(host: HTMLElement): () => void {
     const alarm = locked || pill === "ERROR";
     const toward = (rate: number) => 1 - Math.exp(-dt * rate);
 
+    const next = lookOf(hud);
+    // The new mood goes through the core as one shell of light.
+    if (next !== look) shock = 1;
+    look = next;
+    const colors = colorsOf(look);
+    // Colour is no movement, so with motion off it simply changes.
+    const blend = still ? 1 : toward(1.9);
+    for (const name of ["main", "accent", "hot", "aura"] as const) shade[name].lerp(colors[name], blend);
+    for (const name of ["glow", "spin", "breath", "depth", "flutter", "swell", "wave"] as const) feel[name] += (look[name] - feel[name]) * blend;
+    const { main, accent, hot } = shade;
+    shared.uPalette.value.set(main.r, accent.r, hot.r, main.g, accent.g, hot.g, main.b, accent.b, hot.b);
+
     reticle.pulse *= Math.exp(-dt * 3.5);
     shared.uTintMix.value += ((alarm ? 1 : 0) - shared.uTintMix.value) * toward(4);
     shared.uLevel.value += ((still ? 0 : reticle.level) - shared.uLevel.value) * toward(12);
@@ -492,7 +524,7 @@ function start(host: HTMLElement): () => void {
     work += ((busy ? 1 : 0) - work) * toward(3);
     const pace = still ? 0 : locked ? 0.15 : dormant ? 0.35 : busy ? 4.2 : 1;
     rush += (pace - rush) * toward(2.5);
-    speed = 0.075 * rush;
+    speed = 0.075 * rush * feel.spin;
 
     if (still) {
       arrive = 1;
@@ -500,16 +532,19 @@ function start(host: HTMLElement): () => void {
       shared.uWaveGain.value = 0;
       shock = 0;
     } else {
-      shared.uTime.value += dt * (0.55 + rush * 0.45);
+      shared.uTime.value += dt * (0.55 + rush * 0.45) * Math.sqrt(feel.spin);
       if (hud.booted) arrive += (1 - arrive) * toward(2.6);
       breath += dt;
-      shared.uBreath.value = 0.028 * Math.sin(breath * 1.15) + reticle.pulse * 0.02;
+      lungs += dt * feel.breath;
+      // The flutter comes in short bursts, like a heart that skips.
+      const flutter = feel.flutter * Math.sin(breath * 21) * Math.max(0, Math.sin(breath * 2.3));
+      shared.uBreath.value = feel.depth * Math.sin(lungs) + flutter + reticle.pulse * 0.02;
       if (busy !== wasBusy || locked !== wasLocked) shock = 1;
       shock *= Math.exp(-dt * 1.8);
       // Shells of light follow each other while Claude works, and one marks each change of state.
-      wave = wave > 1.55 ? 0 : wave + dt * (0.55 + work * 0.75);
+      wave = wave > 1.55 ? 0 : wave + dt * (0.55 + work * 0.75) * feel.wave;
       shared.uWave.value = wave;
-      shared.uWaveGain.value = Math.max(work * 0.75, shock * 0.8);
+      shared.uWaveGain.value = Math.max(work * 0.75, shock * 0.8, feel.swell);
       world.rotation.y += (aim.x * 0.3 - world.rotation.y) * toward(3);
       world.rotation.x += (aim.y * 0.18 - world.rotation.x) * toward(3);
     }
@@ -525,7 +560,7 @@ function start(host: HTMLElement): () => void {
     shared.uGain.value = strength * (0.85 + work * 0.15 + shared.uVoice.value * 0.25);
 
     for (const { ring, uniforms, moons, pace: own, radius, tilt, lean } of rings) {
-      uniforms.uHead.value += own * rush * dt;
+      uniforms.uHead.value += own * rush * feel.spin * dt;
       uniforms.uGain.value = strength * (0.7 + work * 0.5);
       if (!still) ring.rotation.set(tilt + Math.sin(breath * own * 0.5) * 0.1, 0, lean + Math.sin(breath * own * 0.33) * 0.16);
       ring.scale.setScalar(grown + shared.uLevel.value * 0.06);
@@ -533,15 +568,15 @@ function start(host: HTMLElement): () => void {
         const a = uniforms.uHead.value - offset * Math.sign(own);
         moon.mesh.position.set(Math.cos(a) * radius, Math.sin(a) * radius, 0);
         moon.uniforms.uOpacity.value = strength * (offset ? 0.6 : 1);
-        if (offset) moon.uniforms.uColor.value.lerpColors(S_CYAN, S_CRIMSON, shared.uTintMix.value);
+        if (offset) moon.uniforms.uColor.value.lerpColors(shade.main, S_CRIMSON, shared.uTintMix.value);
       }
     }
     const lively = shared.uLevel.value * 0.5 + shared.uVoice.value * 0.35 + reticle.pulse * 0.12;
-    aura.uniforms.uOpacity.value = strength * (0.2 + work * 0.07 + lively * 0.2 + shared.uBreath.value);
+    aura.uniforms.uOpacity.value = strength * (0.2 * feel.glow + work * 0.07 + lively * 0.2 + shared.uBreath.value);
     heart.uniforms.uOpacity.value = strength * (0.26 + work * 0.14 + lively * 0.4);
     heart.mesh.scale.setScalar((HEART + lively * 0.35) * grown);
-    aura.uniforms.uColor.value.lerpColors(S_CYAN, S_CRIMSON, shared.uTintMix.value);
-    heart.uniforms.uColor.value.lerpColors(S_OPTIC, S_CRIMSON, shared.uTintMix.value * 0.8);
+    aura.uniforms.uColor.value.lerpColors(shade.aura, S_CRIMSON, shared.uTintMix.value);
+    heart.uniforms.uColor.value.lerpColors(shade.hot, S_CRIMSON, shared.uTintMix.value * 0.8);
 
     renderer.render(scene, camera);
   });

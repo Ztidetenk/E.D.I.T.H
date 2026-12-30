@@ -1,3 +1,7 @@
+import { takeMemories } from "@edith/shared/mind";
+import { stripMood, takeThought } from "@edith/shared/mood";
+import { withoutSounds } from "@edith/shared/speech";
+
 const HUD_TAG = /<hud>([\s\S]*?)<\/hud>/gi;
 
 /** Up to `max` sentences of plain text. */
@@ -9,8 +13,8 @@ function firstSentences(text: string, max: number): string {
     .replace(/[*_`|]/g, "")
     .replace(/\s+/g, " ")
     .trim();
-  // A sentence ends at . ! or ? followed by a space, so "app.ts" stays whole.
-  return plain.split(/(?<=[.!?])\s+(?=[A-Z0-9"'])/).slice(0, max).join(" ");
+  // A sentence ends at . ! or ? followed by a space, so "app.ts" stays whole. "..." is only a pause.
+  return plain.split(/(?<=[!?]|(?<!\.)\.)\s+(?=[A-Z0-9"'])/).slice(0, max).join(" ");
 }
 
 /** A summary that Claude wrote for speaking may hold the key facts. An opening paragraph is only a guess at one. */
@@ -36,11 +40,14 @@ export function unspokenLine(reply: { hud?: string | null; text?: string }, spok
   return spokenLine(reply);
 }
 
-/** The full reply for the Intel Log, without the <hud> markup itself. */
+/** The full reply for the Intel Log, without the mood, her inner monologue and the <hud> markup itself. */
 export function stripHudTags(reply: string): string {
-  return reply
-    .replace(HUD_TAG, "$1")
+  return takeThought(stripMood(takeMemories(reply).text))
+    .text
+    .replace(HUD_TAG, (_, line: string) => withoutSounds(line))
     .replace(/<\/?hud>/gi, "")
-    .replace(/<\/?h?u?d?$/i, "") // a tag still arriving at the end of a stream
+    // A tag still arriving at the end of a stream.
+    .replace(/<mood>[^<]*(?:<\/?\w*)?$/i, "")
+    .replace(/<\/?(?:h?u?d?|mo?o?d?|th?o?u?g?h?t?|re?m?e?m?b?e?r?|fo?r?g?e?t?)$/i, "")
     .trim();
 }

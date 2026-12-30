@@ -1,4 +1,4 @@
-import type { AllowedAction } from '@edith/shared/gate';
+import type { GateAllowedMessage } from '@edith/shared/gate';
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { onServerMessage, sendMessage } from '../lib/link';
@@ -18,7 +18,9 @@ export function GatePanel() {
   useEffect(
     () =>
       onServerMessage((message) => {
-        if (message.type === 'gate.allowed') setHud({ allowed: message.allowed as AllowedAction[] });
+        if (message.type !== 'gate.allowed') return;
+        const { allowed, ask } = message as unknown as GateAllowedMessage;
+        setHud({ allowed, ask });
       }),
     [],
   );

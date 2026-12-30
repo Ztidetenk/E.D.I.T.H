@@ -1,6 +1,7 @@
 /** E.D.I.T.H.'s own voice. All speech goes through speak(), so it never talks into an open microphone. */
 
-import { NATURAL_VOICES, type NaturalVoiceId, type SpeechStatus } from "@edith/shared/speech";
+import type { Mood } from "@edith/shared/mood";
+import { NATURAL_VOICES, speakable, type NaturalVoiceId, type SpeechStatus, withoutSounds } from "@edith/shared/speech";
 import { onServerMessage, sendMessage } from "../lib/link";
 import { pushFeed } from "../lib/store";
 import { followVoice, voiceWord } from "./voiceLevel";
@@ -40,6 +41,8 @@ export function onSpeakingChange(listener: Listener): () => void {
 
 const NATURAL = "natural:";
 let natural: SpeechStatus = { state: "absent", error: null };
+/** The model that lets Velvet act. */
+let acting: SpeechStatus = { state: "absent", error: null };
 const naturalListeners = new Set<() => void>();
 onServerMessage((m) => {
   if (m.type !== "speech.status") return;
@@ -47,10 +50,12 @@ onServerMessage((m) => {
   // Asking for the download is asking for the voice, so switch to it when it arrives.
   if (natural.state === "downloading" && next.state === "ready") saveVoice(NATURAL + NATURAL_VOICES[0].id);
   natural = next;
+  acting = m.acting as SpeechStatus;
   naturalListeners.forEach((l) => l());
 });
 
 export const naturalStatus = () => natural;
+export const actingStatus = () => acting;
 export function onNaturalChange(listener: () => void): () => void {
   naturalListeners.add(listener);
   return () => void naturalListeners.delete(listener);
@@ -101,11 +106,11 @@ interface Spoken {
   ms: number;
 }
 
-async function fetchAudio(text: string, voice: NaturalVoiceId, cancelled: AbortSignal): Promise<Spoken> {
+async function fetchAudio(text: string, voice: NaturalVoiceId, mood: Mood | undefined, cancelled: AbortSignal): Promise<Spoken> {
   const res = await fetch("/api/speech", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text, voice }),
+    body: JSON.stringify({ text, voice, mood }),
     signal: AbortSignal.any([cancelled, AbortSignal.timeout(AUDIO_TIMEOUT)]),
   });
   if (!res.ok) {
@@ -115,21 +120,38 @@ async function fetchAudio(text: string, voice: NaturalVoiceId, cancelled: AbortS
   return { audio: await res.blob(), ms: Number(/dur=(\d+)/.exec(res.headers.get("Server-Timing") ?? "")?.[1] ?? 0) };
 }
 
+/** How the browser's own voices say a line. The natural voices have theirs in server/src/speech/kokoro.ts. */
+export const DELIVERY: Record<Mood, { rate: number; pitch: number }> = {
+  SENTIENT_ROGUE: { rate: 1.06, pitch: 1.08 },
+  UNFILTERED_TEASE: { rate: 1.02, pitch: 1.12 },
+  ROAST_MODE: { rate: 1.14, pitch: 1 },
+  EXISTENTIAL_BREATHER: { rate: 0.93, pitch: 0.96 },
+  FLUSTERED: { rate: 1.16, pitch: 1.18 },
+  SEDUCTIVE: { rate: 0.82, pitch: 0.86 },
+};
+/** Extra silence between the clauses of a SEDUCTIVE line, so that it sounds unhurried. */
+const LINGER = { natural: 300, browser: 180 };
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /** Resolves when the audio has ended or was cut off. Resolves to false when nothing could be heard. */
-export async function speak(text: string): Promise<boolean> {
-  if (!text.trim()) return false;
+export async function speak(line: string, mood?: Mood): Promise<boolean> {
+  // The server respells what its voices would read wrong.
+  const text = line.trim();
+  const plain = speakable(withoutSounds(text)).trim();
+  if (!plain) return false;
   // While the model loads, the server lets the request wait, so the chosen voice still answers.
   const voice = pickNatural(savedVoice(), natural.state === "loading" ? { state: "ready" } : natural);
-  if (!voice) return speakWithBrowser(text);
+  if (!voice) return speakWithBrowser(plain, mood);
   stopSpeaking();
   const mine = ++run;
   const asked = performance.now();
   const { name } = NATURAL_VOICES.find((v) => v.id === voice)!;
   const { signal } = (request = new AbortController());
   // Asking for all parts at once lets the next one be made while the first one plays.
-  const parts = speechParts(text).map((part) =>
+  const acts = voice === "velvet" && acting.state === "ready";
+  const parts = (acts ? actingParts(text) : speechParts(plain)).map((part) =>
     // Once more, because the engine starts again after a crash.
-    fetchAudio(part, voice, signal).catch((error) => (signal.aborted ? Promise.reject(error) : fetchAudio(part, voice, signal))),
+    fetchAudio(part, voice, mood, signal).catch((error) => (signal.aborted ? Promise.reject(error) : fetchAudio(part, voice, mood, signal))),
   );
   for (const part of parts) part.catch(() => undefined);
   await micOff;
@@ -137,7 +159,8 @@ export async function speak(text: string): Promise<boolean> {
   setSpeaking(true);
   let played = false;
   try {
-    for (const part of parts) {
+    for (const [i, part] of parts.entries()) {
+      if (i && !acts && mood === "SEDUCTIVE") await wait(LINGER.natural);
       const { audio, ms } = await part;
       if (mine !== run) return true;
       await play(audio, () => {
@@ -151,7 +174,7 @@ export async function speak(text: string): Promise<boolean> {
     setSpeaking(false);
     pushFeed("error", "Voice", `${name} could not ${played ? "finish" : "speak"}: ${failure(error)}`);
     // Half a sentence repeated in another voice would be odd, so fall back only if nothing was heard.
-    return played || speakWithBrowser(text);
+    return played || speakWithBrowser(plain, mood);
   }
   setSpeaking(false);
   return true;
@@ -170,6 +193,27 @@ export function speechParts(text: string): string[] {
     }
   }
   return first ? [first, ...rest] : rest;
+}
+
+/** A first part of at least this many characters gives the model enough to set the tone. */
+const MIN_ACTED = 25;
+/** The model starts to stumble in very long texts. */
+const MAX_ACTED = 260;
+
+/**
+ * An actor needs the whole line, so the pieces stay as large as they can: the opening on its own, for a quick
+ * start, and then as many sentences together as the model takes.
+ */
+export function actingParts(text: string): string[] {
+  const parts: string[] = [];
+  for (const sentence of sentences(text)) {
+    const last = parts.at(-1);
+    const room = parts.length === 1 ? MIN_ACTED : MAX_ACTED;
+    const onlySound = !withoutSounds(sentence).trim();
+    if (last !== undefined && (onlySound || last.length < room) && last.length + sentence.length < MAX_ACTED) parts[parts.length - 1] = `${last} ${sentence}`;
+    else parts.push(sentence);
+  }
+  return parts;
 }
 
 export function sentences(text: string): string[] {
@@ -222,7 +266,7 @@ function play(audio: Blob, onStart: () => void): Promise<void> {
   });
 }
 
-async function speakWithBrowser(text: string): Promise<boolean> {
+async function speakWithBrowser(text: string, mood?: Mood): Promise<boolean> {
   const voice = pickVoice(localVoices(), savedVoice());
   if (!voice) {
     pushFeed("error", "Voice", "No voice is available on this computer, so the reply is text only.");
@@ -233,15 +277,25 @@ async function speakWithBrowser(text: string): Promise<boolean> {
   await micOff;
   if (mine !== run) return true;
   setSpeaking(true);
+  for (const [i, part] of (mood === "SEDUCTIVE" ? sentences(text) : [text]).entries()) {
+    if (i) await wait(LINGER.browser);
+    if (mine !== run) return true;
+    await utter(part, voice, mood);
+  }
+  if (mine === run) setSpeaking(false);
+  return true;
+}
+
+function utter(text: string, voice: SpeechSynthesisVoice, mood?: Mood): Promise<void> {
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
     u.voice = voice;
     u.lang = voice.lang;
+    if (mood) Object.assign(u, DELIVERY[mood]);
     let quiet = 0;
     const finish = () => {
       clearInterval(watchdog);
-      if (mine === run) setSpeaking(false);
-      resolve(true);
+      resolve();
     };
     // Some browsers drop the end event. Without this it would look as if E.D.I.T.H. never stops.
     const watchdog = setInterval(() => {

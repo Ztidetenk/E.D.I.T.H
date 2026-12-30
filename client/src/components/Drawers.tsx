@@ -1,8 +1,10 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { X } from "lucide-react";
+import { AttachmentThumb } from "../attachments";
 import { setHud, useHud, type Exchange } from "../lib/store";
+import { isEntryHidden, isLineHidden } from "../lib/mood";
 import { stripHudTags } from "../lib/speech";
 import { TerminalDeckSlot } from "../slots";
 import { Pending } from "./Panel";
@@ -35,6 +37,7 @@ function Shell({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Entry({ e }: { e: Exchange }) {
+  const hidden = useHud((s) => isLineHidden(e, s.persona));
   return (
     <article className="border-t border-white/[0.06] py-4 first:border-0 first:pt-0">
       <div className="flex justify-between gap-4">
@@ -43,8 +46,18 @@ function Entry({ e }: { e: Exchange }) {
           {new Date(e.startedAt).toLocaleTimeString([], { hour12: false })}
         </time>
       </div>
+      {!!e.attachments?.length && (
+        <ul aria-label="Attached files" className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+          {e.attachments.map((file, i) => (
+            <li key={i} className="meta flex items-center gap-2">
+              <AttachmentThumb kind={file.kind} thumb={file.thumb} />
+              <span className="max-w-56 truncate" title={file.name}>{file.name}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="md mt-2">
-        {e.hud && <p className="text-[0.9375rem] text-optic">{e.hud}</p>}
+        {e.hud && !hidden && !e.private && <p className="text-[0.9375rem] text-optic">{e.hud}</p>}
         <Markdown
           remarkPlugins={[remarkGfm]}
           components={{
@@ -79,7 +92,9 @@ function Entry({ e }: { e: Exchange }) {
 }
 
 function IntelLog() {
-  const exchanges = useHud((s) => s.exchanges);
+  const all = useHud((s) => s.exchanges);
+  const persona = useHud((s) => s.persona);
+  const exchanges = useMemo(() => all.filter((e) => !isEntryHidden(e, persona)), [all, persona]);
   const list = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   useEffect(() => {

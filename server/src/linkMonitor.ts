@@ -1,5 +1,5 @@
 import type { LinkStatus } from "@edith/shared/protocol";
-import { bareOptOut, checkLink, type ClaudeCommand, findClaude } from "./claudeCli.ts";
+import { printOptions, checkLink, type ClaudeCommand, findClaude } from "./claudeCli.ts";
 
 const READY_INTERVAL = 5 * 60_000;
 const OFFLINE_INTERVAL = 15_000;
@@ -45,7 +45,7 @@ export class LinkMonitor {
     this.claude = findClaude(this.#override);
     const status = await checkLink(this.claude, this.#cwd);
     if (this.claude && status.cliVersion && status.cliVersion !== this.#checkedVersion) {
-      this.printArgs = await bareOptOut(this.claude, this.#cwd);
+      this.printArgs = await printOptions(this.claude, this.#cwd);
       this.#checkedVersion = status.cliVersion;
     }
     const changed = JSON.stringify(status) !== JSON.stringify(this.status);

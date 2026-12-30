@@ -4,6 +4,7 @@
  * "drone", "telemetry") keep their types in their own files here.
  */
 
+import type { Mood, MoodMessage, Persona } from "./mood.ts";
 import type { Tier } from "./routing.ts";
 
 export type LinkState =
@@ -59,7 +60,13 @@ export interface BrainPrompt {
   classify?: boolean;
   /** A camera or screen frame to look at together with the text. */
   frame?: VisionFrame;
+  /** Ids of files uploaded to /api/attachments, see attachments.ts. */
+  attachments?: string[];
+  /** How she is on the screen now, so that she can joke about it. */
+  body?: Body;
 }
+export const BODIES = ["core", "avatar"] as const;
+export type Body = (typeof BODIES)[number];
 export interface VisionFrame {
   mediaType: "image/jpeg" | "image/png" | "image/webp";
   /** Base64, without the "data:...;base64," part. At most MAX_FRAME_LENGTH characters. */
@@ -94,6 +101,10 @@ export interface BrainStart {
   type: "brain.start";
   requestId: string;
   prompt: string;
+  /** How this reply is written. Turning the personality off does not change a reply that has begun. */
+  persona: Persona;
+  /** From the local roleplay model. Claude never sees it. */
+  private?: true;
 }
 /** Which model answers, and why. Comes right after brain.start. */
 export interface BrainRoute {
@@ -110,7 +121,7 @@ export interface BrainSession {
   sessionId: string;
   model: string | null;
 }
-/** Raw text as it streams. It can contain a <hud>...</hud> block, possibly split between deltas. */
+/** Raw text as it streams. It can contain <mood> tags, <hud>...</hud> and <thought>...</thought> blocks, possibly split between deltas. */
 export interface BrainDelta {
   type: "brain.delta";
   requestId: string;
@@ -144,7 +155,11 @@ export interface BrainResult {
   sessionId: string;
   /** Lines to speak and show as subtitles, taken from <hud> blocks. */
   hud: string | null;
-  /** The answer in Markdown, without the <hud> blocks. */
+  /** How to say it. Not set while the personality is off. */
+  mood?: Mood;
+  /** Her inner monologue, for the HUD to show and never to speak. Not set while the personality is off. */
+  thought?: string;
+  /** The answer in Markdown, without the <mood>, <hud> and <thought> blocks. */
   text: string;
   /** Tool calls that were refused because nobody could approve them. */
   denied: { name: string; target: string }[];
@@ -174,6 +189,16 @@ export interface BrainHud {
   type: "brain.hud";
   requestId: string;
   hud: string;
+  /** The same line for the voice, if it has sounds in it such as "[sigh]". */
+  spoken?: string;
+  /** How to say it. Not set while the personality is off. */
+  mood?: Mood;
+}
+/** Her inner monologue arrived, after the <hud> block it belongs to. Shown, never spoken. */
+export interface BrainThought {
+  type: "brain.thought";
+  requestId: string;
+  thought: string;
 }
 /** Where the time of a finished run went, as one line to read or send to someone. */
 export interface BrainTiming {
@@ -183,6 +208,7 @@ export interface BrainTiming {
 }
 export type BrainEvent =
   | BrainHud
+  | BrainThought
   | BrainTiming
   | BrainStart
   | BrainRoute
@@ -193,4 +219,4 @@ export type BrainEvent =
   | BrainRetry
   | BrainResult
   | BrainError;
-export type CoreServerMessage = Hello | StatusChanged | BrainEvent | FilesChanged | ProtocolError;
+export type CoreServerMessage = Hello | StatusChanged | BrainEvent | MoodMessage | FilesChanged | ProtocolError;

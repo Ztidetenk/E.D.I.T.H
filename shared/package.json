@@ -5,8 +5,12 @@
   "type": "module",
   "exports": {
     "./protocol": "./protocol.ts",
+    "./attachments": "./attachments.ts",
     "./gate": "./gate.ts",
+    "./mood": "./mood.ts",
+    "./mind": "./mind.ts",
     "./drones": "./drones.ts",
+    "./roleplay": "./roleplay.ts",
     "./routing": "./routing.ts",
     "./speech": "./speech.ts",
     "./telemetry": "./telemetry.ts",

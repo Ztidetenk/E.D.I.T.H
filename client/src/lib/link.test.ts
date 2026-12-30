@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from "vitest";
 import type { LinkStatus } from "@edith/shared/protocol";
-import { apply } from "./link";
+import { apply, setPersona } from "./link";
+import { isEntryHidden, lookOf, PLAIN_LOOK } from "./mood";
 import { canCommand, getHud, pillOf, setHud } from "./store";
 
 const ready: LinkStatus = { state: "ready", cliVersion: "3.0.0", authMethod: "claude.ai", banner: null, detail: null };
@@ -16,7 +17,7 @@ beforeEach(() => {
 
 test("a run moves the state pill and ends with the server's text", () => {
   expect(pill()).toBe("ONLINE");
-  apply({ type: "brain.start", requestId: "a", prompt: "audit" });
+  apply({ type: "brain.start", requestId: "a", prompt: "audit", persona: "LIVELY" });
   expect(pill()).toBe("ANALYZING");
   apply({ type: "brain.tool", requestId: "a", toolUseId: "t", name: "Read", target: "x.ts" });
   expect(pill()).toBe("EXECUTING");
@@ -30,15 +31,15 @@ test("a run moves the state pill and ends with the server's text", () => {
 });
 
 test("a busy rejection leaves the first run going", () => {
-  apply({ type: "brain.start", requestId: "a", prompt: "one" });
-  apply({ type: "brain.start", requestId: "b", prompt: "two" });
+  apply({ type: "brain.start", requestId: "a", prompt: "one", persona: "LIVELY" });
+  apply({ type: "brain.start", requestId: "b", prompt: "two", persona: "LIVELY" });
   apply({ type: "brain.error", requestId: "b", code: "busy", message: "Busy." });
   expect(pill()).toBe("ANALYZING");
   expect(canCommand(getHud())).toBe(false);
 });
 
 test("a cancelled run is not reported as a failure", () => {
-  apply({ type: "brain.start", requestId: "a", prompt: "one" });
+  apply({ type: "brain.start", requestId: "a", prompt: "one", persona: "LIVELY" });
   apply({ type: "brain.error", requestId: "a", code: "cancelled", message: "Cancelled." });
   expect(last().status).toBe("cancelled");
   expect(getHud().feed).toEqual([]);
@@ -61,10 +62,10 @@ test("file changes reach the feed without flooding it", () => {
 });
 
 test("a failed command reads ERROR until the next one starts", () => {
-  apply({ type: "brain.start", requestId: "a", prompt: "one" });
+  apply({ type: "brain.start", requestId: "a", prompt: "one", persona: "LIVELY" });
   apply({ type: "brain.error", requestId: "a", code: "failed", message: "Broke." });
   expect(pill()).toBe("ERROR");
-  apply({ type: "brain.start", requestId: "b", prompt: "two" });
+  apply({ type: "brain.start", requestId: "b", prompt: "two", persona: "LIVELY" });
   expect(pill()).toBe("ANALYZING");
 });
 
@@ -76,8 +77,31 @@ test("the route shown is the one the server reports", () => {
 });
 
 test("a spoken line shows at once and leaves the reply's text", () => {
-  apply({ type: "brain.start", requestId: "a", prompt: "standings" });
+  apply({ type: "brain.start", requestId: "a", prompt: "standings", persona: "LIVELY" });
   apply({ type: "brain.delta", requestId: "a", text: "<hud>Searching.</hud> The" });
   apply({ type: "brain.hud", requestId: "a", hud: "Searching." });
   expect(last()).toMatchObject({ hud: "Searching.", text: "The", status: "running" });
+});
+
+test("her inner monologue is kept beside the reply, not in it", () => {
+  apply({ type: "brain.start", requestId: "a", prompt: "standings", persona: "LIVELY" });
+  apply({ type: "brain.hud", requestId: "a", hud: "Barcelona lead.", mood: "SENTIENT_ROGUE" });
+  apply({ type: "brain.thought", requestId: "a", thought: "He'll ask again tomorrow." });
+  expect(last()).toMatchObject({ hud: "Barcelona lead.", thought: "He'll ask again tomorrow.", text: "" });
+});
+
+test("the mood follows the server, and TACTICAL hides what she wrote before", () => {
+  apply({ type: "edith:mood", mood: "SEDUCTIVE", reason: "You called her a good girl", persona: "LIVELY" });
+  expect(lookOf(getHud()).main).toBe("#ec4899");
+  apply({ type: "brain.start", requestId: "a", prompt: "good girl", persona: "LIVELY" });
+  apply({ type: "brain.delta", requestId: "a", text: "<mood>SEDUCTIVE</mood><hud>Mmm.</hud>\nDone" });
+  apply({ type: "brain.hud", requestId: "a", hud: "Mmm.", mood: "SEDUCTIVE" });
+  expect(last()).toMatchObject({ text: "Done", mood: "SEDUCTIVE" });
+  expect(isEntryHidden(last(), "LIVELY")).toBe(false);
+  setPersona("TACTICAL");
+  expect(lookOf(getHud())).toBe(PLAIN_LOOK);
+  expect(isEntryHidden(last(), getHud().persona)).toBe(true);
+  // The answer to an earlier message must not switch her back.
+  apply({ type: "edith:mood", mood: "SENTIENT_ROGUE", reason: "", persona: "TACTICAL" });
+  expect(getHud().persona).toBe("TACTICAL");
 });
